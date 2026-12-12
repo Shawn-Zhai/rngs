@@ -1,0 +1,18 @@
+# The differential test (../main.rs) built against the verified copy.
+[package]
+name = "difftest-verified"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "difftest-verified"
+path = "../main.rs"
+
+[dependencies]
+rand_chacha = { path = "../../..", features = ["serde"] }
+rand_core = "0.10.0"
+serde_json = "1.0.120"
+
+# Built on its own, outside any workspace.
+[workspace]
