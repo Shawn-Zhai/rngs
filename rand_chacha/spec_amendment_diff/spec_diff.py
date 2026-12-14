@@ -533,6 +533,11 @@ class SourceFile:
                 start, prev = j + 1, None
                 j += 1
                 continue
+            # generic arguments, whose commas do not separate clauses: a turbofish (`Ok::<A, B>(..)`)
+            # or a qualified path where an expression starts (`<T as Tr<A, B>>::f(..)`)
+            if t == '::' and C[j + 1] == '<' or t == '<' and (prev is None or prev in EXPR_BEFORE):
+                j, prev = self.skip_angles(j + 1 if t == '::' else j), '>'
+                continue
             if t == '|' and prev in BINDER_AFTER:
                 k = j + 1
                 while k < hi and C[k] != '|':
