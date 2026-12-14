@@ -1,0 +1,48 @@
+[package]
+name = "rand_chacha"
+version = "0.10.0"
+authors = ["The Rand Project Developers", "The Rust Project Developers", "The CryptoCorrosion Contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rust-random/rngs"
+documentation = "https://docs.rs/rand_chacha"
+homepage = "https://rust-random.github.io/book"
+description = """
+ChaCha random number generator
+"""
+keywords = ["random", "rng", "chacha"]
+categories = ["algorithms", "no-std"]
+edition = "2024"
+rust-version = "1.85"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--generate-link-to-definition"]
+
+# Verified with Verus 0.2026.12.06.d8ac11a by running `verus` (commands in VERIFICATION.md).
+# This section also lets `cargo verus verify` work.
+[package.metadata.verus]
+verify = true
+
+[dependencies]
+rand_core = { version = "0.10.0" }
+# `ppv-lite86` is replaced by the verified portable implementation in `src/simd.rs`. `vstd`
+# provides the `verus!` macro and the specifications; in a normal build, `verus!` erases the
+# specifications and proofs.
+vstd = { version = "=0.0.0-2026-12-06-0432", default-features = false }
+serde = { version = "1.0", features = ["derive"], optional = true }
+
+[dev-dependencies]
+# Only to test serde
+serde_json = "1.0.120"
+getrandom = { version = "0.4.0-rc.1", features = ["sys_rng"] }
+
+[features]
+default = ["std"]
+std = ["vstd/std"]
+serde = ["dep:serde"]
+
+# Not a member of the `rngs` workspace: this copy is built and verified on its own.
+[workspace]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_keep_ghost)', 'cfg(verus_keep_ghost_body)', 'cfg(verus_verify_core)'] }
