@@ -22,22 +22,38 @@ Which contracts are compared. In both specs, a contract is the `requires`/`ensur
 function inside `verus!`: a free function, an inherent method, or a trait method. A trait
 method's contract is the trait declaration's clauses (for traits the crate defines) plus the
 impl's. Functions that `macro_rules!` macros generate are found by expanding each invocation, and
-only items whose `cfg` holds are used (--features; the host's pointer width; `verus_keep_ghost`).
+only items whose `cfg` holds are used (--features; the host's pointer width and byte order;
+`verus_keep_ghost`).
 Functions are matched by self type, trait and name; free functions by name. A function of the
 verified crate that is outside `verus!` (or in a `#[verifier::external]` module) is trusted.
 
 Conventions applied to the gold spec (each one is listed in the report):
   * gold definitions (spec fns, gold-only structs, ...) are copied into a module `gold_defs`, and
     gold contracts refer to them there, so they never mix with the verified crate's definitions of
-    the same name; `closed` becomes `open`, since the comparison needs their bodies;
+    the same name; `closed` becomes `open`, since the comparison needs their bodies. A definition
+    keeps its name, unless several gold modules define that name: then it is named after its
+    module path (`a__b__name`);
   * a copied gold definition keeps the meaning of the names it took from its own module: that
-    module's items, and what the module imports from the crate, become absolute paths;
+    module's items, and what the module imports from the crate, become absolute paths (in
+    `gold_defs`, `self::name`); a path to a gold item, qualified or through an alias or a
+    re-export, is redirected the same way;
+  * a gold free spec function that the verified crate defines identically (mode, generics,
+    signature and body, up to the paths of the functions it calls, which must be the same
+    functions in turn) is not copied: gold contracts mean the crate's function;
   * gold spec methods of an inherent impl (`impl T { spec fn m }`) are renamed `gold_m`, since a
     type's methods share one namespace, unless the verified crate defines `T::m` identically
-    (mode, signature and body): then gold contracts mean the crate's `m`, as for same-named
-    types and traits;
+    (mode, signature and body, in an impl of the same module, and calling only methods that are
+    not renamed): then gold contracts mean the crate's `m`, as for same-named types and traits;
+    a call `x.m(..)` whose receiver type is unknown is renamed if `m` is renamed on every type;
+    in a copied method, `Self` in a parameter type is the impl's type, and `Self::X` that names
+    no item of the type is the impl's trait's associated item;
   * when a copied gold definition (an inherent spec method or a view) reads private fields of a
     verified type, those fields are `pub(crate)` in the scratch copy of the verified crate;
+  * in the scratch copy, the verified crate's `closed` spec functions are `open` (`open(crate)`
+    where they were `pub`), so the obligations see their definitions, and the private functions
+    compared and private lemmas (free, and of the compared types' inherent impls) are
+    `pub(crate)`, so that proofs (--proofs) can call them. If that copy does not compile, the
+    comparison uses one with only the fields opened, and the report says why;
   * external specifications (`external_trait_specification`, `external_type_specification`,
     `external_fn_specification`, `assume_specification`), in either spec, specify items outside
     the crate: they are neither compared nor copied;
@@ -53,11 +69,18 @@ Proofs go in a separate file (--proofs), with these markers:
   * `proof fn` / `spec fn` items: lemmas, placed in the generated module;
   * `// @hint <obligation> before|after` followed by one `proof { }` block: inserted into that
     obligation's wrapper before or after the call it checks (`*`: every obligation);
-  * `// @note <obligation>` followed by comment lines: an explanation shown next to a failure;
+  * `// @note <obligation>` followed by comment lines: an explanation shown next to a failure
+    (`<obligation>` may be a pattern with `*`, `?` or `[...]`; an obligation's own note comes
+    first, then the first pattern that matches it);
   * `// @interpret <name>`: the gold `uninterp spec fn <name>` is replaced by the `spec fn <name>`
     that the proofs file defines (a modeling choice; the report prints it);
   * `// @call <obligation> <expression>`: that obligation's wrapper calls the function as
-    <expression>, for when the two signatures differ (a modeling choice; the report prints it).
+    <expression>, for when the two signatures differ (a modeling choice; the report prints it);
+  * `// @type <gold path> <verified path>`: the gold spec's type (e.g. one of a dependency) is
+    read as the verified crate's type (a modeling choice; the report prints it);
+  * `// @view <verified type path>: <V> = <expr>`: in gold definitions and contracts, `x@` on that
+    verified type, which has no gold `View`, is `<expr>` (over `self`) of type `<V>` (a modeling
+    choice; the report prints it).
 The obligations themselves are generated from the specs on every run, so proofs cannot change
 what is proved; the proofs file may not contain assume, admit, external_body, axioms or other
 trusted constructs.
@@ -68,6 +91,7 @@ not compile or verify.
 """
 import argparse
 import collections
+import fnmatch
 import os
 import re
 import shutil
@@ -248,8 +272,10 @@ def parse_items(src, toks, lo, hi):
         kind = toks[i].t
         if kind == 'broadcast':
             kind = 'broadcast_' + toks[i + 1].t
-        if kind not in ITEM_KINDS and IDENT_RE.match(kind) and toks[i + 1].t == '!' and toks[i + 2].t in OPEN:
-            end = match_close(toks, i + 2)
+        mn = macro_name_at(toks, i, hi) if kind not in ITEM_KINDS else None
+        if mn is not None:  # `kw` is the macro's name (after a path, if any)
+            kw = mn
+            end = match_close(toks, mn + 2)
             if end + 1 < hi and toks[end + 1].t == ';':
                 end += 1
             items.append(Item(kind='macro_call', start=start, kw=kw, vis=vis, mods=mods, body=None,
@@ -317,6 +343,17 @@ def parse_items(src, toks, lo, hi):
     return items
 
 
+def macro_name_at(toks, i, hi):
+    """Index of the macro name if toks[i..] starts a macro invocation `m!(..)` or a path-qualified
+    one `a::b::m!(..)`, else None."""
+    n = i
+    while n + 2 < hi and toks[n + 1].t == '::' and IDENT_RE.match(toks[n + 2].t):
+        n += 2
+    if IDENT_RE.match(toks[n].t) and n + 2 < hi and toks[n + 1].t == '!' and toks[n + 2].t in OPEN:
+        return n
+    return None
+
+
 def vis_of(toks, i):
     """Visibility of an item whose `pub` (if any) is toks[i]: `pub`, `pub(crate)`, `pub(super)`,
     `pub(incrate)` (tokens joined), or '' (private)."""
@@ -366,7 +403,8 @@ def split_commas(ts):
 
 def eval_cfg(ts, features):
     """Value of a cfg predicate (token strings): all/any/not, `feature = ".."`,
-    `target_pointer_width = ".."` (the host's), and `verus_keep_ghost` (true). Others: false."""
+    `target_pointer_width = ".."` and `target_endian = ".."` (the host's), and `verus_keep_ghost`
+    (true). Others: false."""
     if not ts:
         return True
     name = ts[0]
@@ -379,6 +417,8 @@ def eval_cfg(ts, features):
             return value in features
         if name == 'target_pointer_width':
             return value == str(PTR_WIDTH)
+        if name == 'target_endian':
+            return value == sys.byteorder
         return False
     return name == 'verus_keep_ghost'
 
@@ -624,7 +664,7 @@ class Source:
         self.traits = {}                          # trait name -> record
         self.defs = []                            # spec-level items (copied for the gold side)
         self.inherent_spec = set()                # (type, method) of spec methods of inherent impls
-        self.inherent_bodies = {}                 # (type, method) -> mode, signature and body tokens
+        self.inherent_bodies = collections.defaultdict(list)  # (type, method) -> [(module of the impl, mode, signature and body tokens)]
         self.views, self.model_fields = {}, {}
         self.mod_items = collections.defaultdict(set)
         self.imports = collections.defaultdict(list)
@@ -650,7 +690,7 @@ class Source:
                     b_close = match_close(toks, b_open)
                     arms.append(([t.t for t in toks[a + 1:p_close]], toks[b_open].e, toks[b_close].s))
                     a = b_close + 1 + (b_close + 1 < close and toks[b_close + 1].t == ';')
-                self.macros[toks[k + 2].t] = (text, arms)
+                self.macros[toks[k + 2].t] = (text, arms, rel)
                 for _, lo, hi in arms:  # bodies are read only through their invocations
                     for x in range(lo, hi):
                         if blank[x] != '\n':
@@ -718,10 +758,11 @@ class Source:
             if kw == 'macro_rules':
                 i = match_close(toks, j + 3) + 1
                 continue
-            if IDENT_RE.match(kw) and toks[j + 1].t == '!' and toks[j + 2].t in OPEN:
-                c = match_close(toks, j + 2)
+            mn = macro_name_at(toks, j, hi)
+            if mn is not None:
+                c = match_close(toks, mn + 2)
                 if ok:
-                    self.expand(doc, j, c, mp, ext, False, depth)
+                    self.expand(doc, mn, c, mp, ext, False, depth)
                 i = c + 1
                 continue
             # any other item outside `verus!` is not verified
@@ -762,14 +803,15 @@ class Source:
         name = doc.toks[j].t
         if name not in self.macros or depth > 8:
             return
-        mtext, arms = self.macros[name]
+        mtext, arms, _ = self.macros[name]
         args = doc.toks[j + 3:c]
-        for pattern, lo, hi in arms:
+        for arm, (pattern, lo, hi) in enumerate(arms):
             b = bind(pattern, args, doc.text)
             if b is None:
                 continue
             body = re.sub(r'\$(\w+)', lambda m: b.get(m.group(1), m.group(0)).replace('\n', ' '), mtext[lo:hi])
             sub = Doc(f'{doc.label}: {name}!({doc.text[args[0].s:args[-1].e] if args else ""})', body, mp)
+            sub.origin = (name, arm, b)  # (to find an item of the expansion in the macro's definition)
             if in_verus:
                 self.collect(sub, 0, len(sub.toks), mp, ext, depth + 1)
             else:
@@ -861,8 +903,8 @@ class Source:
             if not trait and spec_members:
                 for m in spec_members:
                     self.inherent_spec.add((core_type(self_ty)[1], toks[m.kw + 1].t))
-                    self.inherent_bodies[(core_type(self_ty)[1], toks[m.kw + 1].t)] = tuple(
-                        [x for x in m.mods if x in ('spec', 'proof')] + strs(toks[m.kw:m.end + 1]))
+                    self.inherent_bodies[(core_type(self_ty)[1], toks[m.kw + 1].t)].append((mp, tuple(
+                        [x for x in m.mods if x in ('spec', 'proof')] + strs(toks[m.kw:m.end + 1]))))
                 self.defs.append(Item(doc=doc, it=it, mp=mp, kind='inherent', members=spec_members,
                                       self_ty=self_ty, gen=gen))
             where = impl_where(doc.text, toks, it)
@@ -1011,6 +1053,8 @@ def import_block(src, mps, local_only=False):
             for name, line, root, path in flatten_use(doc, a, b, mp, src.mod_items):
                 if local_only and root in ('crate', 'self', 'super'):
                     continue
+                if path[-1] in src.macros and (len(path) == 1 or root in ('crate', 'self', 'super')):
+                    continue  # a re-export of the crate's own `macro_rules!` (expanded by this script)
                 if root == 'crate' and not src.path_visible(path):
                     continue  # private to its module: the generated module cannot import it
                 key = line if name == '*' else name
@@ -1102,12 +1146,55 @@ class Ctx:
         self.__dict__.update(kw)
 
 
+def gold_lookup(gold, mp, name, path=False):
+    """The name in `gold_defs` of the gold definition `name` that module `mp` refers to (with
+    `path`: by a path whose module is `mp`), or None. A definition is found in its own module; a
+    name that only one gold module defines is also found from other modules (imports, re-exports),
+    unless `mp` has a gold item of that name that is not copied."""
+    dn = getattr(gold, 'def_name', {}) if gold is not None else {}
+    if (mp, name) in dn:
+        return dn[(mp, name)]
+    if name in gold.mod_items.get(mp, ()) and not path:
+        return None
+    if path and name in gold.mod_items.get(mp, ()):
+        return None
+    return getattr(gold, 'unique', {}).get(name)
+
+
+def map_type_paths(ts, types):
+    """Token strings `ts` with each gold type path of `types` ((gold path, verified path), from
+    `@type`) replaced by the verified path. A gold import of the path is mapped the same way."""
+    for gp, vp in types:
+        g, v = retok(gp), retok(vp)
+        out, k = [], 0
+        while k < len(ts):
+            if ts[k:k + len(g)] == g and (k == 0 or ts[k - 1] != '::') and \
+                    (k + len(g) >= len(ts) or ts[k + len(g)] != '::'):
+                out += v
+                k += len(g)
+            else:
+                out.append(ts[k])
+                k += 1
+        ts = out
+    return ts
+
+
+def path_end(ts, k):
+    """Index of the last identifier of the path that starts at ts[k] (`a::b::c`)."""
+    j = k
+    while j + 2 < len(ts) and ts[j + 1] == '::' and IDENT_RE.match(ts[j + 2]):
+        j += 2
+    return j
+
+
 def rewrite(ts, cx, renames=None, locals_=()):
     """Clause (or type) tokens -> tokens that mean the same in the generated module:
     the receiver is `slf`, `Self` is the self type (`Self::X` -> `<T as Trait>::X`), module-relative
     names are made absolute, and on the gold side gold definitions are `gold_defs::..`."""
     renames = renames or {}
     gold_side = cx.side == 'gold'
+    if gold_side and getattr(cx, 'gold', None) is not None and getattr(cx.gold, 'types', None):
+        ts = map_type_paths(list(ts), cx.gold.types)
     local = set(locals_) | binders(ts) | set(renames.values())
     out, k = [], 0
     while k < len(ts):
@@ -1127,28 +1214,42 @@ def rewrite(ts, cx, renames=None, locals_=()):
             else:
                 while rest and rest[0] == 'super':
                     up, rest = up[:-1], rest[1:]
-            if gold_side and rest and rest[-1] in cx.gold_names:
-                out += ['gold_defs', '::', rest[-1]]
+            fin = gold_lookup(cx.gold, tuple(up + rest[:-1]), rest[-1], path=True) \
+                if gold_side and rest and getattr(cx, 'gold', None) is not None else None
+            if fin:
+                out += retok(fin) if fin.startswith('crate::') else ['gold_defs', '::', fin]
             else:
                 out += retok('::'.join(['crate'] + up + rest))
             k = j + 1
             continue
+        if (gold_side and getattr(cx, 'gold', None) is not None and nxt == '::' and prev not in ('.', '::')
+                and t not in local and t in cx.src.mod_items.get(cx.mp, ())):
+            j = path_end(ts, k)  # `submodule::..::x` relative to the clause's module
+            segs = [ts[x] for x in range(k, j + 1, 2)]
+            fin = gold_lookup(cx.gold, tuple(cx.mp) + tuple(segs[:-1]), segs[-1], path=True)
+            if fin:
+                out += retok(fin) if fin.startswith('crate::') else ['gold_defs', '::', fin]
+                k = j + 1
+                continue
         if t == 'self' and nxt != '::':
             out.append('slf')
         elif t == 'Self':
             if nxt == '::' and k + 2 < len(ts) and cx.self_ty:
                 x = ts[k + 2]
                 tp = next((cx.verified.trait_path(tr) for tr in cx.self_traits
-                           if tr in cx.verified.traits and x in cx.verified.traits[tr].assoc), None)
+                           if tr in cx.verified.traits and x in cx.verified.traits[tr].assoc), None) \
+                    or getattr(cx, 'own_trait', None)  # (a trait of another crate: the impl's own)
                 out += retok(f'<{cx.self_ty} as {tp}>') if tp else retok(f'<{cx.self_ty}>')
             else:
                 out += retok(cx.self_ty) if cx.self_ty else ['Self']
         elif t in renames and prev not in ('.', '::'):
             out.append(renames[t])
         elif IDENT_RE.match(t) and prev not in ('.', '::') and nxt != '!' and t not in local:
-            if gold_side and t in cx.gold_names:
-                out += ['gold_defs', '::', t]
-            elif cx.mp and t in cx.src.mod_items.get(cx.mp, ()) and t not in cx.gold_names:
+            fin = gold_lookup(cx.gold, tuple(cx.mp or ()), t) \
+                if gold_side and getattr(cx, 'gold', None) is not None and nxt != '::' else None
+            if fin:
+                out += retok(fin) if fin.startswith('crate::') else ['gold_defs', '::', fin]
+            elif cx.mp and t in cx.src.mod_items.get(cx.mp, ()):
                 out += retok('::'.join(('crate',) + cx.mp + (t,)))
             else:
                 out.append(t)
@@ -1192,13 +1293,13 @@ def rewrite_contract(ts, cx, env, renames, nocap=False):
                 out += ['.', 'gold_inv', '(', ')']
                 k += 5
                 continue
-            if ty in gold.views:
+            if ty in gold.views or ty in getattr(gold, 'extra_views', {}):
                 out += ['.', 'gv', '(', ')']
                 k += 1
                 continue
         if ts[k] == '.' and k + 2 < len(ts) and ts[k + 2] == '(':
             ty = expr_type(ts, expr_before(ts, k), k, env, field_types)
-            if (ty, ts[k + 1]) in gold.inherent_spec:
+            if (ty, ts[k + 1]) in gold.inherent_spec or (ty is None and ts[k + 1] in gold.renamed_everywhere):
                 out += ['.', 'gold_' + ts[k + 1]]
                 k += 2
                 continue
@@ -1217,6 +1318,13 @@ def rewrite_def_text(d, cx, gold):
     field_types = cx.verified.field_types
 
     inherent = item.kind == 'impl' and not impl_parts(src, toks, item)[1]
+    dropped = set()  # members of an inherent impl that are not copied (the crate's same method, or not spec)
+    if inherent:
+        dself = core_type(impl_parts(src, toks, item)[2])[1]
+        for m in item.members:
+            if not (m.kind == 'fn' and set(m.mods) & SPEC_MODS) or \
+                    (dself, toks[m.kw + 1].t) in getattr(gold, 'same_methods', ()):
+                dropped.add(m.start)
 
     def visit(it, top):
         if it.vis is not None and toks[it.vis + 1].t != '(':
@@ -1234,7 +1342,8 @@ def rewrite_def_text(d, cx, gold):
             env = {n: core_type(t)[1] for n, t in sg.params}
             env_by_fn.append((it.start, it.end, env))
         for m in it.members:
-            visit(m, False)
+            if m.start not in dropped:
+                visit(m, False)
     visit(item, True)
     impl_self = None
     if item.kind == 'impl':
@@ -1259,31 +1368,82 @@ def rewrite_def_text(d, cx, gold):
     names = [t.t for t in toks]
     # A gold definition moves to `gold_defs`: the names it took from its own module (that module's
     # items, and what the module imports from the crate) become absolute paths, as `rewrite` does
-    # for contract clauses. Names it declares itself (parameters, fields, binders) stay.
-    scope = {n: ('crate',) + d.mp + (n,) for n in gold.mod_items.get(d.mp, ()) if n not in gold.copied}
+    # for contract clauses; names and paths that refer to copied gold definitions become their
+    # names in `gold_defs`. Names it declares itself (parameters, fields, binders) stay.
+    dn = gold.def_name
+    if item.kind in ('fn', 'const', 'static', 'type', 'struct', 'enum', 'union', 'trait', 'broadcast_group'):
+        k = item.kw + 1 + (item.kind == 'broadcast_group')
+        if dn.get((d.mp, names[k]), names[k]) != names[k]:
+            edits.append((k, k, dn[(d.mp, names[k])]))
+    scope, bare = {}, {}  # name -> absolute path; name -> its name in `gold_defs`
+    for n in gold.mod_items.get(d.mp, ()):
+        if (d.mp, n) in dn:
+            bare[n] = dn[(d.mp, n)]
+        else:
+            scope[n] = ('crate',) + d.mp + (n,)
     for doc, a, b in gold.imports.get(d.mp, []):
         for n, _, root, path in flatten_use(doc, a, b, d.mp, gold.mod_items):
-            if root == 'crate' and n != '*' and n not in gold.copied:
+            if root != 'crate' or n == '*':
+                continue
+            fin = gold_lookup(gold, tuple(path[1:-1]), path[-1], path=True)
+            if fin:
+                bare[n] = fin
+            else:
                 scope[n] = tuple(path)
     declared = binders(names[item.start:item.end + 1]) | {
         names[j] for j in range(item.start, item.end) if names[j + 1] == ':'}
     decl_kws = {'fn', 'struct', 'enum', 'union', 'trait', 'type', 'const', 'static', 'mod', 'let'}
+    covered = set()
+    for j in range(item.start, item.end + 1):  # paths to copied gold definitions
+        t = names[j]
+        if names[j - 1] in ('.', '::') or j + 1 > item.end or names[j + 1] != '::' or t in declared:
+            continue
+        if t in ('crate', 'self', 'super'):
+            base = {'crate': ('crate',), 'self': ('crate',) + d.mp}.get(t)
+            if base is None:
+                up = list(d.mp)
+                k = j
+                while names[k] == 'super' and k + 2 <= item.end and names[k + 1] == '::':
+                    up, k = up[:-1], k + 2
+                start, base = k, ('crate',) + tuple(up)
+            else:
+                start = j + 2
+        elif t in scope:
+            start, base = j + 2, scope[t]
+        else:
+            continue
+        if start > item.end or not IDENT_RE.match(names[start]):
+            continue
+        e = path_end(names[:item.end + 1], start)
+        segs = base + tuple(names[x] for x in range(start, e + 1, 2))
+        fin = gold_lookup(gold, tuple(segs[1:-1]), segs[-1], path=True)
+        if fin:  # (the definition is itself in `gold_defs`, unless it is the crate's)
+            edits.append((j, e, fin if fin.startswith('crate::') else 'self::' + fin))
+            covered.update(range(j, e + 1))
     for j in range(item.start, item.end + 1):
         t = names[j]
-        if (t in scope and t not in declared and names[j - 1] not in {'.', '::'} | decl_kws
-                and (j + 1 > item.end or names[j + 1] not in ('!', ':'))):
+        if j in covered or t in declared or names[j - 1] in {'.', '::'} | decl_kws:
+            continue
+        if t in scope and (j + 1 > item.end or names[j + 1] not in ('!', ':')):
             edits.append((j, j, '::'.join(scope[t])))
+        elif t in bare and bare[t] != t and (j + 1 > item.end or names[j + 1] not in ('!', ':', '::')):
+            edits.append((j, j, bare[t]))
     for j in range(item.start, item.end + 1):
         env = {}
         for s, e, en in env_by_fn:
             if s <= j <= e:
                 env = dict(en)
         if impl_self:
+            env = {n: impl_self if t == 'Self' else t for n, t in env.items()}  # `other: &Self`
             env['self'] = impl_self
-        if toks[j].t == '@' and expr_type(names, expr_before(names, j), j, env, field_types) in gold.views:
+        if toks[j].t == '@' and (expr_type(names, expr_before(names, j), j, env, field_types) in gold.views
+                                 or expr_type(names, expr_before(names, j), j, env, field_types)
+                                 in getattr(gold, 'extra_views', {})):
             edits.append((j, j, '.gv()'))
-        if toks[j].t == '.' and j + 2 <= item.end and toks[j + 2].t == '(' and \
-                (expr_type(names, expr_before(names, j), j, env, field_types), toks[j + 1].t) in gold.inherent_spec:
+        if toks[j].t == '.' and j + 2 <= item.end and toks[j + 2].t == '(' and (
+                (expr_type(names, expr_before(names, j), j, env, field_types), toks[j + 1].t) in gold.inherent_spec
+                or (expr_type(names, expr_before(names, j), j, env, field_types) is None
+                    and toks[j + 1].t in gold.renamed_everywhere)):
             edits.append((j + 1, j + 1, 'gold_' + toks[j + 1].t))
     out, pos = [], toks[item.start].s
     for a, b, rep in sorted(edits, key=lambda e: (e[0], e[1] is None)):
@@ -1330,6 +1490,20 @@ class Gen:
 
 def join(ts):
     return ' '.join(ts)
+
+
+def is_pattern(name):
+    return any(c in name for c in '*?[')
+
+
+def note_for(notes, name):
+    """The note for an obligation: its own (a note for `X` also covers `X__nocap`), else that of
+    the first pattern that matches it."""
+    base = name.replace('__nocap', '')
+    for n in (name, base):
+        if n in notes:
+            return notes[n]
+    return next((v for k, v in notes.items() if is_pattern(k) and fnmatch.fnmatchcase(base, k)), None)
 
 
 def hint_lines(proofs, name, pos):
@@ -1413,8 +1587,9 @@ def make_ctx(side, rec, src, verified, gold, inv_type):
     for tr, t in verified.traits.items():
         if tr not in traits:
             traits.append(tr)
+    own = core_type(rec.trait)[1] if rec.trait and core_type(rec.trait)[1] not in verified.traits else None
     return Ctx(side=side, mp=rec.mp, src=src, verified=verified, gold=gold, gold_names=gold_names,
-               self_ty=self_ty, self_traits=traits, inv_type=inv_type)
+               self_ty=self_ty, self_traits=traits, inv_type=inv_type, own_trait=own)
 
 
 def generate(gold, verified, proofs, invariant, excluded):
@@ -1446,6 +1621,11 @@ def generate(gold, verified, proofs, invariant, excluded):
     g.add('pub(crate) mod gold_defs {')
     g.add('use vstd::prelude::*;\nuse crate::*;')
     for line in import_block(gold, sorted({d.mp for d in gold.usable}), local_only=True):
+        m = re.fullmatch(r'use (\S+?)(?: as (\w+))?;', line)
+        if m and gold.types:  # an import of a gold type that `@type` maps
+            vp = dict(gold.types).get(m.group(1))
+            if vp:
+                line = f'use {vp} as {m.group(2) or m.group(1).split("::")[-1]};'
         g.add(line)
     g.add('\npub(crate) trait GoldView {\n    type V;\n    spec fn gv(&self) -> Self::V;\n}\n')
     if inv_type:
@@ -1455,10 +1635,16 @@ def generate(gold, verified, proofs, invariant, excluded):
               f'        {invariant}(self)\n    }}\n}}\n')
     cx_defs = Ctx(side='gold', verified=verified)
     for d in gold.usable:
-        g.add(rewrite_def_text(d, cx_defs, gold) + '\n')
+        text = rewrite_def_text(d, cx_defs, gold)
+        for gp, vp in gold.types:  # `@type`: a path written out in a definition
+            text = re.sub(r'(?<![\w:])' + r'\s*::\s*'.join(map(re.escape, gp.split('::'))) + r'(?![\w:])', vp, text)
+        g.add(text + '\n')
     for name, text in gold.interpreted.items():
         body = re.sub(r'^(?:pub\S*\s+)?(?:open\s+|closed\s+)?', '', text)
         g.add(f'// @interpret {name} (from the proofs file)\npub(crate) open {body}\n')
+    for name, (path, vty, expr) in gold.extra_views.items():
+        g.add(f'// @view {path} (from the proofs file)\nimpl GoldView for {path} {{\n    type V = {vty};\n'
+              f'    open spec fn gv(&self) -> {vty} {{\n        {expr}\n    }}\n}}\n')
     g.add('} // mod gold_defs')
     g.add('\n// ---- proofs (lemmas from the proofs file) ----')
     g.add(proofs['lemmas'])
@@ -1569,8 +1755,92 @@ def generate(gold, verified, proofs, invariant, excluded):
     return g, results
 
 
+def free_spec_fns(src):
+    """{name: [(module, Item)]} of the free spec functions of a source (not uninterpreted)."""
+    out = collections.defaultdict(list)
+    for d in src.defs:
+        if d.kind == 'fn' and 'spec' in d.it.mods and 'uninterp' not in d.it.mods:
+            out[d.doc.toks[d.it.kw + 1].t].append((d.mp, d))
+    return out
+
+
+def normalized_fn(src, d, names):
+    """A free spec function's mode and tokens from `fn` to its end, with every path to a function
+    of `names` reduced to the function's name (where a definition lives does not change what it
+    means), and the functions of `names` it refers to: (module, name), the module None when a path
+    does not tell (an alias)."""
+    toks = [t.t for t in d.doc.toks[d.it.kw:d.it.end + 1]]
+    declared = binders(toks) | {toks[j] for j in range(len(toks) - 1) if toks[j + 1] == ':'}  # params
+    out, refs, k = [], set(), 0
+    while k < len(toks):
+        t = toks[k]
+        prev = out[-1] if out else ''
+        if IDENT_RE.match(t) and prev not in ('.', '::') and k + 1 < len(toks) and toks[k + 1] == '::':
+            e = path_end(toks, k)
+            if toks[e] in names:
+                segs = [toks[x] for x in range(k, e + 1, 2)]
+                up = list(d.mp)
+                if segs[0] == 'crate':
+                    mp = tuple(segs[1:-1])
+                elif segs[0] == 'self':
+                    mp = d.mp + tuple(segs[1:-1])
+                elif segs[0] == 'super':
+                    while segs and segs[0] == 'super':
+                        up, segs = up[:-1], segs[1:]
+                    mp = tuple(up) + tuple(segs[:-1])
+                elif segs[0] in src.mod_items.get(d.mp, ()):
+                    mp = d.mp + tuple(segs[:-1])
+                else:
+                    mp = None
+                out.append(toks[e])
+                refs.add((mp, toks[e]))
+                k = e + 1
+                continue
+        if IDENT_RE.match(t) and prev not in ('.', '::') and t in names and k > 1 and t not in declared:
+            refs.add((d.mp if any(m == d.mp for m, _ in names[t]) else None, t))
+        out.append(t)
+        k += 1
+    return tuple([m for m in d.it.mods if m in ('spec', 'proof')] + out), refs
+
+
+def same_free_fns(gold, verified):
+    """Gold free spec functions that the verified crate defines identically, up to where the
+    functions they call live (`normalized_fn`): exactly one verified free spec function of the same
+    name, the same mode, signature and body, and every gold function it calls the same too (to a
+    fixed point). Gold contracts and definitions then mean the crate's function, as for same-named
+    types, traits and identical inherent spec methods. {(gold module, name): crate path}."""
+    gfns, vfns = free_spec_fns(gold), free_spec_fns(verified)
+    gnorm = {(mp, n): normalized_fn(gold, d, gfns) for n, ds in gfns.items() for mp, d in ds}
+    vnorm = {(mp, n): normalized_fn(verified, d, vfns) for n, ds in vfns.items() for mp, d in ds}
+
+    def target(fns, norm, mp, r):  # the function a call refers to, or None if that is not known
+        if mp is not None and (mp, r) in norm:
+            return mp, r
+        ms = [m for m, _ in fns.get(r, [])]
+        return (ms[0], r) if len(ms) == 1 else None
+    same = {}  # (gold module, name) -> verified module
+    for (mp, n), (toks, _) in gnorm.items():
+        ms = [vmp for vmp, _ in vfns.get(n, []) if vnorm[(vmp, n)][0] == toks and verified.visible_at_root(vmp, n)]
+        if len(ms) == 1:
+            same[(mp, n)] = ms[0]
+    while True:  # each call must mean the same function on both sides
+        bad = set()
+        for k, vmp in same.items():
+            vcalls = {r: target(vfns, vnorm, m, r) for m, r in vnorm[(vmp, k[1])][1]}
+            for m, r in gnorm[k][1]:
+                g = target(gfns, gnorm, m, r)
+                if g is None or g not in same or (same[g], r) != vcalls.get(r):
+                    bad.add(k)
+        if not bad:
+            return {k: '::'.join(('crate',) + vmp + (k[1],)) for k, vmp in same.items()}
+        for k in bad:
+            del same[k]
+
+
 def prepare_gold(gold, verified, proofs):
     """Which gold definitions are copied (and how they are referred to), and the interpretations."""
+    gold.types = list(proofs.get('types', []))
+    gold.extra_views = {p.split('::')[-1]: (p, v, e) for p, v, e in proofs.get('views', [])}
     gold.interpreted = {}
     for name in proofs['interprets']:
         if name not in gold.uninterp:
@@ -1586,11 +1856,39 @@ def prepare_gold(gold, verified, proofs):
     # A gold inherent spec method that the verified type defines too, identically (mode, signature
     # and body): gold contracts mean the crate's method, as for same-named types and traits. The
     # other gold inherent spec methods are renamed `gold_..` and copied.
-    gold.same_methods = {k for k, v in gold.inherent_bodies.items() if verified.inherent_bodies.get(k) == v}
+    # Types are named by their last path segment, so the impls of same-named types of different
+    # modules share a key: every gold impl of the key must have an identical verified impl in the
+    # same module. A gold method whose body calls a gold spec method that is not the same (it is
+    # copied, renamed), or names a gold definition that is copied, means something else than the
+    # crate's identical text: it is not the same either (to a fixed point).
+    same = {k for k, gs in gold.inherent_bodies.items()
+            if all(any(vmp == gmp and vb == gb for vmp, vb in verified.inherent_bodies.get(k, []))
+                   for gmp, gb in gs)}
+    gold_free = {toks_name for d in gold.defs if d.kind in ('fn', 'const', 'static')
+                 for toks_name in [d.doc.toks[d.it.kw + 1].t]} - gold.interpreted.keys()
+    while True:
+        renamed = {m for (t, m) in gold.inherent_spec if (t, m) not in same}
+        bad = set()
+        for k in same:
+            for _, body in gold.inherent_bodies[k]:
+                b = list(body)
+                calls = {b[j + 1] for j in range(len(b) - 2) if b[j] == '.' and b[j + 2] == '('}
+                if calls & renamed or set(b) & gold_free:
+                    bad.add(k)
+        if not bad:
+            break
+        same -= bad
+    gold.same_methods = same
     gold.inherent_spec -= gold.same_methods
-    usable, copied = [], set(gold.interpreted)
+    # A call `x.m(..)` whose receiver type is not known is renamed when every gold type with a spec
+    # method `m` has it renamed (otherwise it keeps meaning the crate's `m`).
+    gold.renamed_everywhere = {m for (_, m) in gold.inherent_spec} - {m for (_, m) in same}
+    gold.same_fns = same_free_fns(gold, verified)
+    usable, named = [], []  # named: (module, name) of each copied definition with a name
     for d in gold.defs:
         toks = d.doc.toks
+        if d.kind == 'fn' and (d.mp, toks[d.it.kw + 1].t) in gold.same_fns:
+            continue  # the verified crate defines it identically: gold contracts mean the crate's
         if d.kind == 'inherent' and all((core_type(d.self_ty)[1], toks[m.kw + 1].t) in gold.same_methods
                                         for m in d.members):
             continue
@@ -1604,8 +1902,26 @@ def prepare_gold(gold, verified, proofs):
             continue  # about a type the verified crate leaves trusted: cannot be checked
         usable.append(d)
         if d.kind not in ('view', 'inherent', 'broadcast_use'):
-            copied.add(toks[d.it.kw + 1 + (d.kind == 'broadcast_group')].t)
-    gold.usable, gold.copied = usable, copied
+            named.append((d.mp, toks[d.it.kw + 1 + (d.kind == 'broadcast_group')].t))
+    for name in gold.interpreted:  # an interpreted placeholder keeps its name
+        mps = [d.mp for d in gold.defs if d.kind == 'fn' and d.doc.toks[d.it.kw + 1].t == name]
+        named.append((mps[0] if mps else (), name))
+    # All copied definitions share the module `gold_defs`: a name that several gold modules define
+    # (e.g. in a module that a macro generates for each of its invocations) is qualified there by its
+    # module, `a__b__name`; any other name is kept.
+    mods_of = collections.defaultdict(set)
+    for mp, n in named:
+        mods_of[n].add(mp)
+    gold.def_name = {(mp, n): n if len(mods_of[n]) == 1 or n in gold.interpreted else '__'.join(mp + (n,))
+                     for mp, n in named}
+    gold.unique = {n: n for n, ms in mods_of.items() if len(ms) == 1}
+    gold.usable, gold.copied = usable, set(gold.def_name.values())
+    # a gold function that is the crate's is referred to by the crate's path
+    for (mp, n), path in gold.same_fns.items():
+        gold.def_name[(mp, n)] = path
+        mods_of[n].add(mp)
+        gold.unique[n] = path if len(mods_of[n]) == 1 else gold.unique.pop(n, None)
+    gold.unique = {n: v for n, v in gold.unique.items() if v}
 
 # ------------------------------------------------------------------------------ proofs
 
@@ -1616,9 +1932,22 @@ FORBIDDEN = re.compile(r'\b(assume|admit|assume_specification|external_body|exte
 
 def read_proofs(path):
     lemmas, hints, notes, cur, note, interprets, calls = [], {}, {}, None, None, [], {}
+    types, views = [], []
     if not os.path.exists(path):
-        return {'lemmas': '', 'hints': {}, 'notes': {}, 'interprets': [], 'calls': {}}
+        return {'lemmas': '', 'hints': {}, 'notes': {}, 'interprets': [], 'calls': {}, 'types': [], 'views': []}
     for n, l in enumerate(open(path).read().split('\n'), 1):
+        m = re.match(r'\s*//\s*@view\s+([A-Za-z_][\w:]*)\s*:\s*(.+?)\s+=\s+(.+?)\s*$', l)
+        if m:
+            if FORBIDDEN.search(m.group(3)):
+                sys.exit(f'{path}:{n}: proofs may not use trusted constructs: {l.strip()}')
+            views.append(m.groups())
+            continue
+        m = re.match(r'\s*//\s*@type\s+(\S+)\s+(\S+)\s*$', l)
+        if m:
+            if not all(re.fullmatch(r'[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*', x) for x in m.groups()):
+                sys.exit(f'{path}:{n}: @type takes two type paths: {l.strip()}')
+            types.append(m.groups())
+            continue
         m = re.match(r'\s*//\s*@interpret\s+(\S+)\s*$', l)
         if m:
             interprets.append(m.group(1))
@@ -1666,7 +1995,7 @@ def read_proofs(path):
         if not re.search(r'(spec|proof)\s*fn', m.group(1)):
             sys.exit(f'{path}: only `proof fn` and `spec fn` items are allowed: {m.group(0).strip()}')
     return {'lemmas': lemma_text, 'hints': hints, 'notes': {k: ' '.join(v) for k, v in notes.items()},
-            'interprets': interprets, 'calls': calls}
+            'interprets': interprets, 'calls': calls, 'types': types, 'views': views}
 
 # ------------------------------------------------------------------------------ running
 
@@ -1705,22 +2034,65 @@ def error_blocks(out):
             if b.startswith('error') and 'aborting due' not in b]
 
 
-def open_fields(gold, verified, crate):
+def macro_struct_fields(verified, d, edits):
+    """For a struct that a `macro_rules!` invocation generates: the offsets, in the file that defines
+    the macro, of its private fields (added to `edits`). False if the struct is not found there."""
+    origin = getattr(d.doc, 'origin', None)
+    if origin is None or origin[0] not in verified.macros:
+        return False
+    name, arm, b = origin
+    mtext, arms, rel = verified.macros[name]
+    _, lo, hi = arms[arm]
+    mt = tokenize(mtext[lo:hi])
+    dt = d.doc.toks
+    want = dt[d.it.kw + 1].t
+    ordinal = sum(1 for k in range(d.it.kw) if dt[k].t == 'struct' and dt[k + 1].t == want)
+    for k in range(len(mt) - 2):
+        if mt[k].t != 'struct':
+            continue
+        if mt[k + 1].t == want:
+            j = k + 2
+        elif mt[k + 1].t == '$' and b.get(mt[k + 2].t, '').strip() == want:
+            j = k + 3
+        else:
+            continue
+        if ordinal:  # the expansion keeps the order of the macro's items
+            ordinal -= 1
+            continue
+        if j < len(mt) and mt[j].t == '<':
+            j = match_angle(mt, j) + 1
+        if j >= len(mt) or mt[j].t != '{':
+            return False
+        for f in split_top(mt, j + 1, match_close(mt, j), angle=True):
+            x = 0
+            while x < len(f) and f[x].t == '#':
+                x = f.index(next(y for y in f[x:] if y.t == ']')) + 1
+            if x < len(f) and f[x].t != 'pub':
+                edits[rel].add(lo + f[x].s)
+        return True
+    return False
+
+
+def open_fields(gold, verified, crate, every=False, pending=None):
     """Gold inherent spec methods and views are copied into `gold_defs`, but may read the private
     fields of the verified type they belong to. In the scratch copy of the verified crate, those
     types' private fields become `pub(crate)` (visibility only: no contract changes). Returns the
-    names of the types changed."""
+    names of the types changed. With `every`, every struct's private fields."""
     wanted = set()
     for d in gold.usable:
         if d.kind == 'inherent':
             wanted.add(core_type(d.self_ty)[1])
         elif d.kind == 'view':
             wanted.add(core_type(impl_parts(d.doc.text, d.doc.toks, d.it)[2])[1])
-    edits, changed = collections.defaultdict(list), []
+    edits, changed = collections.defaultdict(set), []
     for d in verified.defs:
         toks = d.doc.toks
-        if d.kind != 'struct' or toks[d.it.kw + 1].t not in wanted or ': ' in d.doc.label:
-            continue  # (a struct from a macro invocation cannot be edited)
+        if d.kind != 'struct' or (toks[d.it.kw + 1].t not in wanted and not every):
+            continue
+        if ': ' in d.doc.label:  # a struct from a macro invocation: edit the macro's definition
+            if macro_struct_fields(verified, d, edits):
+                changed.append(toks[d.it.kw + 1].t)
+            continue
         if d.it.body:
             lo, hi = d.it.body
         else:  # a tuple struct: `struct S<..>(..);`
@@ -1735,15 +2107,87 @@ def open_fields(gold, verified, crate):
             while k < len(f) and f[k].t == '#':
                 k = f.index(next(x for x in f[k:] if x.t == ']')) + 1
             if k < len(f) and f[k].t != 'pub':
-                edits[d.doc.label].append(f[k].s)
+                edits[d.doc.label].add(f[k].s)
         changed.append(toks[d.it.kw + 1].t)
+    if pending is not None:  # applied with the other insertions (offsets are into the original files)
+        for label, offsets in edits.items():
+            pending[label] |= set(offsets)
+    else:
+        apply_insertions(crate, edits)
+    return sorted(set(changed))
+
+
+def apply_insertions(crate, edits):
+    """Insert `pub(crate) ` at the given offsets of the files (offsets into the original text)."""
     for label, offsets in edits.items():
         path = os.path.join(crate, label)
         text = open(path).read()
-        for o in sorted(offsets, reverse=True):
+        for o in sorted(set(offsets), reverse=True):
             text = text[:o] + 'pub(crate) ' + text[o:]
         open(path, 'w').write(text)
-    return sorted(set(changed))
+
+
+def open_closed(crate):
+    """`closed` spec functions -> `open(crate)` (or `open` when narrower than `pub`) in the files
+    of the scratch copy. Returns how many."""
+    n = 0
+    for dirpath, _, files in os.walk(os.path.join(crate, 'src')):
+        for f in files:
+            if not f.endswith('.rs') or f == 'gold_check.rs':
+                continue
+            path = os.path.join(dirpath, f)
+            text = open(path).read()
+            new, k1 = re.subn(r'\bpub(\s+)closed(\s+(?:spec\s+)?fn)\b', r'pub\1open(crate)\2', text)
+            new, k2 = re.subn(r'\b(pub\s*\([^)]*\)\s+)closed(\s+(?:spec\s+)?fn)\b', r'\1open\2', new)
+            new, k3 = re.subn(r'(?<![\w)])(\s)closed(\s+spec\s+fn)\b', r'\1open\2', new)
+            if new != text:
+                open(path, 'w').write(new)
+            n += k1 + k2 + k3
+    return n
+
+
+def show_definitions(gold, verified, crate, pending):
+    """In the scratch copy of the verified crate: `closed` spec functions become `open(crate)`, so
+    that their bodies (the meaning of the verified contracts) can be related to the gold definitions;
+    the private functions that are compared become `pub(crate)`, so that the generated module can
+    call them; and so do private proof functions, so that the proofs file can use the crate's lemmas.
+    (The private fields that the opened bodies read are opened by `open_fields`.) Visibility only.
+    Returns the names of the compared functions opened (the insertions go to `pending`)."""
+    edits, names = pending, []
+
+    def open_item(doc, it):  # `pub(crate)` before a private item (in a macro: in its definition)
+        toks = doc.toks
+        first = next((j for j in range(it.start, it.kw + 1) if toks[j].t in it.mods + ['fn']), it.kw)
+        if ': ' not in doc.label:
+            edits[doc.label].add(toks[first].s)
+            return True
+        origin = getattr(doc, 'origin', None)
+        if origin is None or origin[0] not in verified.macros:
+            return False
+        mtext, arms, rel = verified.macros[origin[0]]
+        _, lo, hi = arms[origin[1]]
+        mt = [t for t in tokenize(mtext[lo:hi])]
+        want = [t.t for t in toks[first:it.kw + 2]]  # modifiers, `fn`, name
+        hits = [k for k in range(len(mt) - len(want) + 1) if [t.t for t in mt[k:k + len(want)]] == want
+                and (k == 0 or mt[k - 1].t not in ('pub', ')'))]
+        for k in hits:
+            edits[rel].add(lo + mt[k].s)
+        return bool(hits)
+    for key in gold.fns:
+        for rec in verified.fns.get(key, []):
+            if rec.trait or rec.it.vis is not None:
+                continue  # trait methods have no visibility
+            if open_item(rec.doc, rec.it):
+                names.append(fn_label(key))
+    # the crate's lemmas, for the proofs file: private proof functions (free, or of inherent impls)
+    for d in verified.defs:
+        if d.kind == 'fn' and 'proof' in d.it.mods and d.it.vis is None:
+            open_item(d.doc, d.it)
+        elif d.kind == 'inherent':
+            for m in d.members:
+                if 'proof' in m.mods and m.vis is None:
+                    open_item(d.doc, m)
+    return sorted(set(names))
 
 
 def run(args):
@@ -1754,22 +2198,40 @@ def run(args):
     prepare_gold(gold, verified, proofs)
     tmp = tempfile.mkdtemp(prefix='compare-specs-')
     crate = os.path.join(tmp, 'crate')
-    shutil.copytree(args.crate, crate, ignore=shutil.ignore_patterns('target', '.verus-solver-log', '.verus-log'))
-    open(os.path.join(crate, 'src', 'lib.rs'), 'a').write('\n#[cfg(verus_keep_ghost)]\nmod gold_check;\n')
-    verified.opened = open_fields(gold, verified, crate)
+
+    def scratch(show):
+        shutil.rmtree(crate, ignore_errors=True)
+        shutil.copytree(args.crate, crate, ignore=shutil.ignore_patterns('target', '.verus-solver-log', '.verus-log'))
+        open(os.path.join(crate, 'src', 'lib.rs'), 'a').write('\n#[cfg(verus_keep_ghost)]\nmod gold_check;\n')
+        pending = collections.defaultdict(set)
+        verified.opened = open_fields(gold, verified, crate, every=show, pending=pending)
+        names = show_definitions(gold, verified, crate, pending) if show else None
+        apply_insertions(crate, pending)
+        verified.shown = (open_closed(crate), names) if show else None
+    show = True
+    scratch(show)
     excluded = {}
     for _ in range(12):  # drop obligations whose generated code does not compile, then retry
         g, results = generate(gold, verified, proofs, args.invariant, excluded)
         out = run_verus(args, crate, g)
         if re.search(r'verification results:: \d+ verified, \d+ errors', out):
             break
-        new = {}
+        new, outside = {}, False
         for b in error_blocks(out):
             locs = re.findall(r'(?:-->|:::) (\S+):(\d+):\d+', b)
             prim = next((int(l) for p, l in locs if p.endswith('gold_check.rs')), None)
             tag = g.where.get(prim) if prim else None
             if tag and tag[0] not in excluded:
                 new.setdefault(tag[0], ' '.join(b.split('\n')[0].split()))
+            outside |= prim is None and bool(locs)
+        if outside and show:  # the opened definitions do not compile: compare without them
+            open(os.path.join(tmp, 'verus_output_opened.txt'), 'w').write(out)
+            verified.show_failed = next((' '.join(b.split('\n')[0].split()) + ' (' + ', '.join(
+                f'{p}:{l}' for p, l in re.findall(r'(?:-->|:::) (\S+):(\d+):\d+', b)[:1]) + ')'
+                for b in error_blocks(out) if not re.search(r'gold_check\.rs', b)), 'unknown error')
+            show = False
+            scratch(show)
+            continue
         if not new:
             break  # an error outside the obligations: reported as such
         excluded.update(new)
@@ -1853,16 +2315,26 @@ def report(args, gold, verified, results, failures, compile_errors, notes, proof
              + (f'; gold spec methods of inherent impls that the verified crate defines identically are the '
                 f'crate\'s: ' + ', '.join(f'`{t}::{m}`' for t, m in sorted(gold.same_methods))
                 if getattr(gold, 'same_methods', None) else '')
+             + (f'; gold free spec functions that the verified crate defines identically (up to the paths of '
+                f'the functions they call) are the crate\'s: ' + ', '.join(f'`{n}`' for _, n in sorted(gold.same_fns))
+                if getattr(gold, 'same_fns', None) else '')
              + (f'; gold spec methods of inherent impls are renamed: '
                 + ', '.join(f'`{t}::{m}` -> `gold_{m}`' for t, m in sorted(gold.inherent_spec)) if gold.inherent_spec else '')
              + (f'; `x@.valid()` is read as `{args.invariant}`' if args.invariant else '')
              + '; gold axioms in force: ' + (', '.join(f'`{a}`' for a in gold.axioms) or 'none')
              + ('; private fields read by copied gold definitions are `pub(crate)` in the scratch copy of the '
                 'verified crate: ' + ', '.join(f'`{t}`' for t in verified.opened) if getattr(verified, 'opened', None) else '')
+             + (f'; in the scratch copy, the verified crate\'s `closed` spec functions are `open(crate)` '
+                f'({verified.shown[0]}), so that the comparison sees their definitions, and the private '
+                f'functions compared and the private lemmas are `pub(crate)` ({len(verified.shown[1])} compared)'
+                if getattr(verified, 'shown', None) else '')
+             + (f'; the verified crate\'s `closed` definitions could not be opened (the scratch copy did not '
+                f'compile: {verified.show_failed}), so they are compared as uninterpreted'
+                if getattr(verified, 'show_failed', False) else '')
              + (f'; external specifications (of items outside the crate) are neither compared nor copied: '
                 f'{len(gold.external_specs)} in the gold spec, {len(verified.external_specs)} in the verified crate'
                 if gold.external_specs or verified.external_specs else '')
-             + f'; cfg: features {sorted(args.features) or "none"}, pointer width {PTR_WIDTH}.',
+             + f'; cfg: features {sorted(args.features) or "none"}, pointer width {PTR_WIDTH}, {sys.byteorder} endian.',
              '- *capacity only*: the obligation fails, but holds once capacity clauses are removed.',
              '- *does not compile*: the generated obligation does not compile (for example, the two '
              'signatures differ), so the contracts were not compared; the compiler\'s message is shown.']
@@ -1871,6 +2343,13 @@ def report(args, gold, verified, results, failures, compile_errors, notes, proof
                   'choice, not checked):', '']
         for name, text in gold.interpreted.items():
             lines += ['```rust', text, '```']
+    if gold.types:
+        lines += ['', 'Gold types read as types of the verified crate (`@type`, a modeling choice, not '
+                  'checked):', ''] + [f'- `{gp}` -> `{vp}`' for gp, vp in gold.types]
+    if gold.extra_views:
+        lines += ['', 'In gold definitions and contracts, `x@` on these types of the verified crate is read '
+                  'as follows (`@view`, a modeling choice, not checked):', ''] + [
+                      f'- `{p}`: `{v}` = `{e}`' for p, v, e in gold.extra_views.values()]
     if proofs['calls']:
         lines += ['', 'Calls adapted to the verified signature (`@call`, a modeling choice):', '']
         lines += [f'- `{k}`: `{v}`' for k, v in sorted(proofs['calls'].items())]
@@ -1901,7 +2380,7 @@ def report(args, gold, verified, results, failures, compile_errors, notes, proof
         if s == 'UNPROVED' and nocap and status(r, nocap) == 'proved':
             s = 'capacity only'
         h = status(r, r.h2a) if r.h2a else '—'
-        if s in ('UNPROVED', 'does not compile') and not notes.get(full):
+        if s in ('UNPROVED', 'does not compile') and not note_for(notes, full):
             bad += 1
         rows.append(f'| `{label}` | {s} | {h} | {note.strip()} |')
         for n in [x for x, _ in r.wrappers] + ([r.h2a] if r.h2a else []):
@@ -1909,7 +2388,7 @@ def report(args, gold, verified, results, failures, compile_errors, notes, proof
                 nfail += 1
                 items = [f'- does not compile: {r.errors[n]}'] if n in r.errors else [f'- {w}' for w in failures[n]]
                 details += ['', f'### `{n}`', ''] + items
-                nt = notes.get(n, notes.get(n.replace('__nocap', '')))
+                nt = note_for(notes, n)
                 if n == full and s == 'capacity only':
                     capacity_only.add(n)
                     details += ['', '*Capacity only:* the capacity-free variant is proved.']
@@ -1928,10 +2407,14 @@ def report(args, gold, verified, results, failures, compile_errors, notes, proof
     lines += ['', summary(2, 'Claude ⇒ gold'), '', summary(3, 'gold ⇒ Claude')]
     wrappers = {n for r in results for n, _ in r.wrappers} | {r.h2a for r in results if r.h2a}
     errs = {n for r in results for n in r.errors}
-    stale = sorted(k for k in notes if k not in failures and k + '__nocap' not in failures and k not in errs)
+    unproved = set(failures) | errs
+    stale = sorted(k for k in notes if (not any(fnmatch.fnmatchcase(n.replace('__nocap', ''), k) for n in unproved)
+                                        if is_pattern(k) else
+                                        k not in failures and k + '__nocap' not in failures and k not in errs))
     if stale:
         lines += ['', 'Notes for obligations that are proved or do not exist: '
-                  + ', '.join(f'`{k}`' + ('' if k in wrappers else ' (does not exist)') for k in stale) + '.']
+                  + ', '.join(f'`{k}`' + ('' if k in wrappers or is_pattern(k) else ' (does not exist)')
+                              for k in stale) + '.']
     if details:
         lines += ['', f'## Obligations not proved ({nfail}: {len(capacity_only)} capacity only, '
                   f'{len(noted)} with a note, {nfail - len(capacity_only) - len(noted)} unexplained)'] + details
