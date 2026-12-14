@@ -1,0 +1,1642 @@
+[
+  {
+    "key": "imports",
+    "status": "changed",
+    "fingerprint": "078892a7dd595a4c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The import changes follow the replacements. No new external dependency other than `vstd` (see `Cargo.toml`).\n- `guts`: `ppv_lite86` (`Machine`, the vector traits, `vec128_storage`, the `dispatch` macros) is replaced by `crate::simd`, the verified portable implementation.\n- `chacha`: `rand_core::block::BlockRng` is replaced by `crate::block::BlockRng`, the verified copy. `rand_core::block::Generator` is still imported.\n- `core::fmt` moved to `trusted` with the `Debug` implementations.\n- `vstd::prelude::*` is imported in the modules that contain `verus!`.\n- `block`, `simd` and `trusted` are new modules."
+  },
+  {
+    "key": "const BUFBLOCKS",
+    "status": "changed",
+    "fingerprint": "1fbd42af26049219",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same value (1 << 2 = 4, u64). Written as a Verus `exec const` with a block body so that Verus can prove `BUFBLOCKS == 4` (`assert(1u64 << 2u64 == 4) by (bit_vector)`). The erased proof leaves the `{; ...}` seen here. No change in behaviour."
+  },
+  {
+    "key": "const BUFSZ",
+    "status": "changed",
+    "fingerprint": "e4acc1bb1721538c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same expression (`BUFSZ64 as usize` = 64) and the same visibility: upstream is also `pub(crate)`, so the hint \"visibility widened\" is a false positive. Written as an `exec const` with a block body so that Verus can prove `BUFSZ == 64` (needed for the array lengths `[u32; BUFSZ]`). No change in behaviour."
+  },
+  {
+    "key": "const BUFSZ64",
+    "status": "changed",
+    "fingerprint": "56d065964e708ddc",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same expression (`BLOCK64 * BUFBLOCKS` = 64) and the same visibility: upstream is also `pub(crate)`, so the hint \"visibility widened\" is a false positive. Written as an `exec const` with a block body so that Verus can prove `BUFSZ64 == 64` (needed for the array lengths `[u32; BUFSZ]`). No change in behaviour."
+  },
+  {
+    "key": "fn get_seed",
+    "status": "changed",
+    "fingerprint": "dd85e17cb02f82b9",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`get_seed` (the key bytes) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn get_stream_param",
+    "status": "changed",
+    "fingerprint": "568173f629a17008",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`get_stream_param` (read the block counter or the nonce) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn init_chacha",
+    "status": "changed",
+    "fingerprint": "c126724ed1e5ace4",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`init_chacha` (the state from key and nonce (`ChaCha::new`)) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn init_chacha_x",
+    "status": "changed",
+    "fingerprint": "ef9836401e6b27b2",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`init_chacha_x` (XChaCha setup (unused, issue 2)) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. `#[allow(dead_code)]` is added: written out, the unused function would trigger the lint, which the external macro did not (issue 2). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn refill_narrow_rounds",
+    "status": "changed",
+    "fingerprint": "ce3fbec157f52482",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`refill_narrow_rounds` (the rounds of one block (XChaCha setup only; unused, issue 2)) is generated upstream by ppv-lite86's `dispatch!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn refill_wide",
+    "status": "changed",
+    "fingerprint": "89935e57e080576b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`refill_wide` (four ChaCha blocks (`refill4`)) is generated upstream by ppv-lite86's `dispatch!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn set_stream_param",
+    "status": "changed",
+    "fingerprint": "e90d4c39580b26f6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`set_stream_param` (set the block counter or the nonce) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). Without `std` (this configuration), upstream picks the back-end at compile time from the enabled target features (`if false {AVX2} ... else {SSE2}`: SSE2 on this x86_64 build) inside `unsafe`. The annotated version always uses the scalar back-end: same results, slower. Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn u32_to_le_bytes",
+    "status": "added",
+    "fingerprint": "4b4223327c8a6369",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Helper for the copied `fill_bytes`: replaces `W::to_le_bytes()` (rand_core's sealed `Word` trait) for `u32` with shifts and masks. Verified to return the little-endian bytes (the same as `u32::to_le_bytes`)."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for BlockRng",
+    "status": "added",
+    "fingerprint": "2653aea6b71cf77d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone)]` on the copied `BlockRng`, as in rand_core (rand_core 0.10.1 src/block.rs:113). Field-wise clone. Verified; `lemma_clone` proves a clone of a generator equal to it."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for BlockRng :: fn clone",
+    "status": "added",
+    "fingerprint": "58e4c893688f3a84",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The derived `clone` of the copied `BlockRng`: clones `results` and `core`, as rand_core's derive does."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for GenericMachine",
+    "status": "added",
+    "fingerprint": "e99336c2c7fa39d5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `GenericMachine`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for GenericMachine :: fn clone",
+    "status": "added",
+    "fingerprint": "de4341ea950af352",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `GenericMachine`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u32x4_generic",
+    "status": "added",
+    "fingerprint": "0a91d6f83b06d3e0",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u32x4_generic`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u32x4_generic :: fn clone",
+    "status": "added",
+    "fingerprint": "9f0c55b2876b46a4",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `u32x4_generic`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "71a309feea9ff8a2",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u32x4x4_generic`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u32x4x4_generic :: fn clone",
+    "status": "added",
+    "fingerprint": "67ba841ae4a6f95c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `u32x4x4_generic`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u64x2_generic",
+    "status": "added",
+    "fingerprint": "9145acff5cee217c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u64x2_generic`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u64x2_generic :: fn clone",
+    "status": "added",
+    "fingerprint": "1933af7c3fec69f0",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `u64x2_generic`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "cf9413d9f1972e1b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u64x2x4_generic`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for u64x2x4_generic :: fn clone",
+    "status": "added",
+    "fingerprint": "9861890227cc8a28",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `u64x2x4_generic`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for vec128_storage",
+    "status": "added",
+    "fingerprint": "fbe192233dffb529",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `vec128_storage`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for vec128_storage :: fn clone",
+    "status": "added",
+    "fingerprint": "9f0c55b2876b46a4",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `vec128_storage`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for vec512_storage",
+    "status": "added",
+    "fingerprint": "73b56ba02973af31",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `vec512_storage`. ppv-lite86's counterpart also derives `Clone` and `Copy`."
+  },
+  {
+    "key": "impl :: core :: clone :: Clone for vec512_storage :: fn clone",
+    "status": "added",
+    "fingerprint": "02def6483ff47587",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `clone` of the `Copy` type `vec512_storage`: a copy."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for GenericMachine",
+    "status": "added",
+    "fingerprint": "63f1a73c2a122a4c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `GenericMachine`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for u32x4_generic",
+    "status": "added",
+    "fingerprint": "958fe3b80da9c4a0",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u32x4_generic`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "0e351998c1b013da",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u32x4x4_generic`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for u64x2_generic",
+    "status": "added",
+    "fingerprint": "1ae1b2294fb25487",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u64x2_generic`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "45532c6d8a84ab7f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `u64x2x4_generic`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for vec128_storage",
+    "status": "added",
+    "fingerprint": "0297dc17be6c476c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `vec128_storage`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: clone :: TrivialClone for vec512_storage",
+    "status": "added",
+    "fingerprint": "222be6adeb09e573",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Clone, Copy)]` on `vec512_storage`: this toolchain's derive emits the empty unsafe marker impl `TrivialClone` for `Copy` types (`clone` is a copy). It contains no code written in this crate, and Verus uses it to know that `clone` returns an equal value."
+  },
+  {
+    "key": "impl :: core :: cmp :: Eq for vec128_storage",
+    "status": "added",
+    "fingerprint": "b6e0f374ec5e4773",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Eq)]` on `vec128_storage`, as in ppv-lite86 (`impl Eq for vec128_storage {}`)."
+  },
+  {
+    "key": "impl :: core :: cmp :: Eq for vec128_storage :: fn assert_fields_are_eq",
+    "status": "added",
+    "fingerprint": "fae84a9054b24b02",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Hidden method generated by `#[derive(Eq)]`: a compile-time check that the fields are `Eq`. No run-time effect."
+  },
+  {
+    "key": "impl :: core :: cmp :: PartialEq for vec128_storage",
+    "status": "added",
+    "fingerprint": "4d434b17b0a81d24",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(PartialEq)]` on `vec128_storage`: it compares the four words, the same equality as ppv-lite86's comparison of the 128 bits. Verified against `eq_spec` (`src/guts.rs`, `eq_specs`)."
+  },
+  {
+    "key": "impl :: core :: cmp :: PartialEq for vec128_storage :: fn eq",
+    "status": "added",
+    "fingerprint": "da9b0cc2f80fad46",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Derived `eq`: `self.d == other.d`. Verified against `eq_spec` (`self.d@ =~= other.d@`)."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for GenericMachine",
+    "status": "added",
+    "fingerprint": "826861011caeb5b2",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `GenericMachine`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for u32x4_generic",
+    "status": "added",
+    "fingerprint": "5013901995de16b3",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `u32x4_generic`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "a715b03109849a5f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `u32x4x4_generic`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for u64x2_generic",
+    "status": "added",
+    "fingerprint": "be5c857b0867d38f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `u64x2_generic`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "e19a813f9b9e025d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `u64x2x4_generic`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for vec128_storage",
+    "status": "added",
+    "fingerprint": "d98f6dc8132c0711",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `vec128_storage`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: Copy for vec512_storage",
+    "status": "added",
+    "fingerprint": "b1f102e576eef533",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Generated by `#[derive(Copy)]` on `vec512_storage`, as in ppv-lite86."
+  },
+  {
+    "key": "impl :: core :: marker :: StructuralPartialEq for vec128_storage",
+    "status": "added",
+    "fingerprint": "f0533d1150f6d5a5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Empty marker impl generated by `#[derive(PartialEq)]` on `vec128_storage` (it allows use in patterns). No run-time effect."
+  },
+  {
+    "key": "impl Add for u32x4_generic",
+    "status": "added",
+    "fingerprint": "b0e17580551f8749",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+` on `u32x4_generic`: wrapping addition of the 32-bit words, as ppv-lite86 (generic.rs). Verified against `add_spec` (`src/simd.rs`, `operator_specs`)."
+  },
+  {
+    "key": "impl Add for u32x4_generic :: fn add",
+    "status": "added",
+    "fingerprint": "9cf9de60a97687d6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wrapping addition of the 32-bit words (`wrapping_add`), as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u32x4_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`, as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "8d0ea1bf68bdd554",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+` on `u32x4x4_generic`: wrapping addition of the 32-bit words, lane by lane, as ppv-lite86 (soft.rs `x4`). Verified against `add_spec` (`src/simd.rs`, `operator_specs`)."
+  },
+  {
+    "key": "impl Add for u32x4x4_generic :: fn add",
+    "status": "added",
+    "fingerprint": "2b3bdf7985c390cd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wrapping addition of the 32-bit words, lane by lane (`wrapping_add`), as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u32x4x4_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`, as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u64x2_generic",
+    "status": "added",
+    "fingerprint": "ec83b43d1f471c0c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+` on `u64x2_generic`: wrapping addition of each 64-bit lane, as ppv-lite86 (generic.rs). Verified against `add_spec`. Used by the little-endian `add_pos`/`d0123` to advance the 64-bit block counter."
+  },
+  {
+    "key": "impl Add for u64x2_generic :: fn add",
+    "status": "added",
+    "fingerprint": "3f004b435132a957",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[a0.wrapping_add(b0), a1.wrapping_add(b1)]`, as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u64x2_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`, as ppv-lite86."
+  },
+  {
+    "key": "impl Add for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "20fbef56baffa5f3",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+` on `u64x2x4_generic`: lane-wise `u64x2` addition, as ppv-lite86's `x4` (soft.rs). Little-endian `d0123` only. Verified against `add_spec`."
+  },
+  {
+    "key": "impl Add for u64x2x4_generic :: fn add",
+    "status": "added",
+    "fingerprint": "ad87a670368f63a5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Lane-wise `u64x2` addition."
+  },
+  {
+    "key": "impl Add for u64x2x4_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`."
+  },
+  {
+    "key": "impl AddAssign for u32x4_generic",
+    "status": "added",
+    "fingerprint": "b505beff825fa550",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+=` on `u32x4_generic`: `*self = *self + rhs`, as ppv-lite86. Verified against `add_assign_spec`."
+  },
+  {
+    "key": "impl AddAssign for u32x4_generic :: fn add_assign",
+    "status": "added",
+    "fingerprint": "c24a6c6c9b520d02",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`*self = *self + rhs`."
+  },
+  {
+    "key": "impl AddAssign for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "912cac6e821284be",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`+=` on `u32x4x4_generic`: `*self = *self + rhs`, as ppv-lite86. Verified against `add_assign_spec`."
+  },
+  {
+    "key": "impl AddAssign for u32x4x4_generic :: fn add_assign",
+    "status": "added",
+    "fingerprint": "c24a6c6c9b520d02",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`*self = *self + rhs`."
+  },
+  {
+    "key": "impl ArithOps for u32x4_generic",
+    "status": "added",
+    "fingerprint": "fd4d732a401c7e95",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl, like ppv-lite86's; the proof states that `+` is word-wise wrapping.)"
+  },
+  {
+    "key": "impl ArithOps for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "b62c5385f0680a5d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl, like ppv-lite86's.)"
+  },
+  {
+    "key": "impl ArithOps64 for u64x2_generic",
+    "status": "added",
+    "fingerprint": "e95ca4e3f003bd75",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl; the proof states that `+` is 64-bit lane-wise wrapping.)"
+  },
+  {
+    "key": "impl ArithOps64 for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "7f99b020a6ecfcb6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl.)"
+  },
+  {
+    "key": "impl BitOps32 for u32x4_generic",
+    "status": "added",
+    "fingerprint": "c31e53a28f526321",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl, like ppv-lite86's.)"
+  },
+  {
+    "key": "impl BitOps32 for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "415b2b6b859ecf6e",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (A marker impl, like ppv-lite86's.)"
+  },
+  {
+    "key": "impl BitXor for u32x4_generic",
+    "status": "added",
+    "fingerprint": "5c2f00d7c63d3c38",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`^` on `u32x4_generic`: XOR of the 32-bit words, as ppv-lite86 (generic.rs). Verified against `bitxor_spec`."
+  },
+  {
+    "key": "impl BitXor for u32x4_generic :: fn bitxor",
+    "status": "added",
+    "fingerprint": "3688788d5eb261ab",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "XOR of the 32-bit words."
+  },
+  {
+    "key": "impl BitXor for u32x4_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`, as ppv-lite86."
+  },
+  {
+    "key": "impl BitXor for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "29d3e864dbdfd57d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`^` on `u32x4x4_generic`: XOR of the 32-bit words, lane by lane, as ppv-lite86 (soft.rs `x4`). Verified against `bitxor_spec`."
+  },
+  {
+    "key": "impl BitXor for u32x4x4_generic :: fn bitxor",
+    "status": "added",
+    "fingerprint": "7f2794d2e728a488",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "XOR of the 32-bit words, lane by lane."
+  },
+  {
+    "key": "impl BitXor for u32x4x4_generic :: type Output",
+    "status": "added",
+    "fingerprint": "46af31553eb9c906",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`type Output = Self`, as ppv-lite86."
+  },
+  {
+    "key": "impl BlockRng",
+    "status": "added",
+    "fingerprint": "79eeb7b9911d5fc3",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The impl block of the copied `BlockRng` methods, for `G: Generator<Output = [u32; N]>`. rand_core's methods are generic over its sealed `Word` trait (`u32` or `u64`); this crate only uses `u32`, so the copy is written for `u32`: `W::default()` is `0`, `W::from_usize(i)` is `i as u32`, `into_usize()` is `as usize`. rand_core's `reconstruct` and `remaining_results` are not copied (unused). Each method has its own entry."
+  },
+  {
+    "key": "impl BlockRng :: fn fill_bytes",
+    "status": "added",
+    "fingerprint": "3ce408104502e713",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The one method rewritten: compare with rand_core's `fill_bytes` (rand_core 0.10.1 src/block.rs:275-307). rand_core copies whole words with `dest[read_len..].chunks_exact_mut(size)` zipped with `self.results[index..].iter()`, then handles a short tail with `src.next()` and `chunks.into_remainder()`. Verus cannot reason about those iterator adapters and closures, so the copy uses an inner `while` loop for whole words and an `if index < N` block for the tail. The outer loop, the refill when `index >= N`, the consumption rule (a partly used last word is consumed), the `debug_assert_eq!` and the final `set_index(index)` are the same. `size` is the constant 4 (`size_of::<u32>()`). Verified: the bytes are the little-endian bytes of the next ceil(len/4) words, and the state advances by that many words. Requires a valid index (rand_core's `set_index` would fail its `debug_assert!` otherwise). The differential test exercises lengths 0..299."
+  },
+  {
+    "key": "impl BlockRng :: fn index",
+    "status": "added",
+    "fingerprint": "663eb732effac54a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `index` (rand_core 0.10.1 src/block.rs:174-176): `self.results[0] as usize`."
+  },
+  {
+    "key": "impl BlockRng :: fn new",
+    "status": "added",
+    "fingerprint": "7804fe55f96d4868",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `new` (rand_core 0.10.1 src/block.rs:142-146): `[0u32; N]` with `results[0] = N as u32` (empty buffer). Verified."
+  },
+  {
+    "key": "impl BlockRng :: fn next_u64_from_u32",
+    "status": "added",
+    "fingerprint": "a7ba286824442990",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `next_u64_from_u32` (rand_core 0.10.1 src/block.rs:248-269), token for token. Verified for every state: the result is the next two words, low first."
+  },
+  {
+    "key": "impl BlockRng :: fn next_word",
+    "status": "added",
+    "fingerprint": "673525bdb245d38e",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `next_word` (rand_core 0.10.1 src/block.rs:232-242). Verified for every state (it reads the buffer only after checking the index), against a one-word step specification."
+  },
+  {
+    "key": "impl BlockRng :: fn reset_and_skip",
+    "status": "added",
+    "fingerprint": "0d1fcf84a1143d74",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `reset_and_skip` (rand_core 0.10.1 src/block.rs:195-204), including `assert!(n < N)`, which Verus proves holds. Used by `set_word_pos`."
+  },
+  {
+    "key": "impl BlockRng :: fn set_index",
+    "status": "added",
+    "fingerprint": "8fa02c24c04e62d6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `set_index` (rand_core 0.10.1 src/block.rs:179-182), including `debug_assert!(0 < index && index <= N)`, which Verus proves holds at every call."
+  },
+  {
+    "key": "impl BlockRng :: fn word_offset",
+    "status": "added",
+    "fingerprint": "3bc4887622f4459d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as rand_core's `word_offset` (rand_core 0.10.1 src/block.rs:211-214)."
+  },
+  {
+    "key": "impl Drop for BlockRng",
+    "status": "added",
+    "fingerprint": "c891f911940fa228",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Copied unchanged from rand_core (rand_core 0.10.1 src/block.rs:132-136). In `src/trusted.rs`, outside `verus!`: not verified (trusted base, listed in VERIFICATION.md). Verus requires `Drop` implementations to be `opens_invariants none`, which `Generator::drop` is not specified to be. For this crate's cores, `Generator::drop` is the trait default, which does nothing."
+  },
+  {
+    "key": "impl Drop for BlockRng :: fn drop",
+    "status": "added",
+    "fingerprint": "f269fdff0107d225",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`self.core.drop(&mut self.results)`, as in rand_core (rand_core 0.10.1 src/block.rs:133-135). In `src/trusted.rs`, outside `verus!`: not verified (trusted base, listed in VERIFICATION.md)."
+  },
+  {
+    "key": "impl From for vec128_storage",
+    "status": "added",
+    "fingerprint": "68d01130fe2fca7b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`From<[u32; 4]> for vec128_storage`: `vec128_storage { d: u32x4 }`, the same words as ppv-lite86's `From<[u32; 4]>` (generic.rs:17-22). Used by `init_chacha` (`ctr_nonce.into()`)."
+  },
+  {
+    "key": "impl From for vec128_storage #2",
+    "status": "added",
+    "fingerprint": "c33f75be2aa276e7",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`From<u32x4_generic> for vec128_storage`: `Self { d: d.0 }`, the same as ppv-lite86's generic back-end. Verified to keep the words (`IntoWords`)."
+  },
+  {
+    "key": "impl From for vec128_storage #3",
+    "status": "added",
+    "fingerprint": "8a4e3ad864c17956",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`From<u64x2_generic> for vec128_storage`: it splits each 64-bit lane into its low and high words. ppv-lite86 stores the `[u64; 2]` in the union (`Self { q: q.0 }`), whose words are in native byte order. That is the same on little-endian targets, and this conversion is used only by the little-endian `add_pos`/`d0123` (`#[cfg(target_endian = \"little\")]`). Verified to keep the words."
+  },
+  {
+    "key": "impl From for vec128_storage :: fn from",
+    "status": "added",
+    "fingerprint": "eab1c3014ab70d23",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The `from` of `From<[u32; 4]> for vec128_storage`: `vec128_storage { d: u32x4 }` (ppv-lite86: `Self { d }`)."
+  },
+  {
+    "key": "impl From for vec512_storage",
+    "status": "added",
+    "fingerprint": "c53df612263080fd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`From<u32x4x4_generic> for vec512_storage`: converts each lane, like ppv-lite86's `From<x4<W>> for vec512_storage` (soft.rs). Required by the `Machine` bound `IntoWords<vec512_storage>` on `u32x4x4`, but not called by `guts` (it converts only `u64x2x4` into `vec512_storage`). Verified to keep the words."
+  },
+  {
+    "key": "impl From for vec512_storage #2",
+    "status": "added",
+    "fingerprint": "a65bcc98d260dcfd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`From<u64x2x4_generic> for vec512_storage`: converts each lane, like ppv-lite86's `From<x4<W>>`. Little-endian `d0123` only. Verified to keep the words."
+  },
+  {
+    "key": "impl From for vec512_storage :: fn from",
+    "status": "added",
+    "fingerprint": "3031ed130f82ac03",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The `from` of `From<u32x4x4_generic> for vec512_storage`: `[x.0[i].into(); 4]` lane by lane."
+  },
+  {
+    "key": "impl IntoWords for u32x4_generic",
+    "status": "added",
+    "fingerprint": "2d366aaba25e0759",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The `Into` conversion keeps the words.)"
+  },
+  {
+    "key": "impl IntoWords for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "b788e68c50c90e18",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The `Into` conversion keeps the words.)"
+  },
+  {
+    "key": "impl IntoWords for u64x2_generic",
+    "status": "added",
+    "fingerprint": "e97cab7c893babbd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The `Into` conversion keeps the words.)"
+  },
+  {
+    "key": "impl IntoWords for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "cae081d0d09c6f04",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The `Into` conversion keeps the words.)"
+  },
+  {
+    "key": "impl LaneWords4 for u32x4_generic",
+    "status": "added",
+    "fingerprint": "5582556ea638cce3",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The lane shuffles of `u32x4_generic` used by `diagonalize`/`undiagonalize`, as ppv-lite86 (generic.rs). Verified against the developer's permutation tables as well (`diagonalize_words`, `undiagonalize_words`)."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4_generic :: fn shuffle_lane_words1230",
+    "status": "added",
+    "fingerprint": "76f3db793c9ff6da",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x3, x0, x1, x2]` in each lane, as ppv-lite86's `shuffle1230` (generic.rs:735-738). Verified: rotation by 3 words within each lane."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4_generic :: fn shuffle_lane_words2301",
+    "status": "added",
+    "fingerprint": "5127f6b7d4a7bc62",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x2, x3, x0, x1]` in each lane. ppv-lite86's `shuffle2301` is `swap64` (it swaps the 64-bit halves), the same permutation. Verified: rotation by 2 words within each lane."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4_generic :: fn shuffle_lane_words3012",
+    "status": "added",
+    "fingerprint": "5976b533b99946ae",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x1, x2, x3, x0]` in each lane, as ppv-lite86's `shuffle3012` (generic.rs:740-743). Verified: rotation by 1 word within each lane."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "f1ac46c4d0f92499",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The lane shuffles of `u32x4x4_generic` used by `diagonalize`/`undiagonalize`, as ppv-lite86 (soft.rs `x4`). Verified against the developer's permutation tables as well (`diagonalize_words`, `undiagonalize_words`)."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4x4_generic :: fn shuffle_lane_words1230",
+    "status": "added",
+    "fingerprint": "0329842d13339273",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x3, x0, x1, x2]` in each lane, as ppv-lite86's `shuffle1230` (generic.rs:735-738). Verified: rotation by 3 words within each lane."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4x4_generic :: fn shuffle_lane_words2301",
+    "status": "added",
+    "fingerprint": "8841d83b2ca638e1",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x2, x3, x0, x1]` in each lane. ppv-lite86's `shuffle2301` is `swap64` (it swaps the 64-bit halves), the same permutation. Verified: rotation by 2 words within each lane. `#[verifier::spinoff_prover]` is added to its proof (verification-only, no run-time effect): it hit the resource limit in the module's shared solver."
+  },
+  {
+    "key": "impl LaneWords4 for u32x4x4_generic :: fn shuffle_lane_words3012",
+    "status": "added",
+    "fingerprint": "8a8415917434c253",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`[x1, x2, x3, x0]` in each lane, as ppv-lite86's `shuffle3012` (generic.rs:740-743). Verified: rotation by 1 word within each lane."
+  },
+  {
+    "key": "impl Lanes for [ V ; 4 ]",
+    "status": "added",
+    "fingerprint": "19e16f0f5379293c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The words of an array of four vectors.)"
+  },
+  {
+    "key": "impl Lanes for [ u32 ; 16 ]",
+    "status": "added",
+    "fingerprint": "5ab1ad93efbd8710",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect."
+  },
+  {
+    "key": "impl Lanes for [ u32 ; 4 ]",
+    "status": "added",
+    "fingerprint": "b2fb121ecdb941d3",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect."
+  },
+  {
+    "key": "impl Lanes for [ u64 ; 2 ]",
+    "status": "added",
+    "fingerprint": "201294808ea98144",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (Each `u64` as its low word, then its high word.)"
+  },
+  {
+    "key": "impl Machine for GenericMachine",
+    "status": "added",
+    "fingerprint": "8c07b2ebeb9c9be2",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `impl Machine for GenericMachine` (generic.rs), with the four vector types that `guts` uses. The proof function `lemma_shapes` is erased."
+  },
+  {
+    "key": "impl Machine for GenericMachine :: type u32x4",
+    "status": "added",
+    "fingerprint": "57eaa21e372d2ba8",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as ppv-lite86: `u32x4 = u32x4_generic`."
+  },
+  {
+    "key": "impl Machine for GenericMachine :: type u32x4x4",
+    "status": "added",
+    "fingerprint": "1b2d9e3674dcbbbc",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as ppv-lite86: `u32x4x4 = u32x4x4_generic` (`x4<u32x4_generic>`)."
+  },
+  {
+    "key": "impl Machine for GenericMachine :: type u64x2",
+    "status": "added",
+    "fingerprint": "09da1ca28edf13e0",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as ppv-lite86: `u64x2 = u64x2_generic`."
+  },
+  {
+    "key": "impl Machine for GenericMachine :: type u64x2x4",
+    "status": "added",
+    "fingerprint": "846d27934543c3fd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same as ppv-lite86: `u64x2x4 = u64x2x4_generic` (`x4<u64x2_generic>`)."
+  },
+  {
+    "key": "impl MultiLane for u32x4_generic",
+    "status": "added",
+    "fingerprint": "537b967ecbceb232",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`to_lanes`/`from_lanes` with `[u32; 4]`, as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u32x4_generic :: fn from_lanes",
+    "status": "added",
+    "fingerprint": "99efedfde35bc60f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wraps the `[u32; 4]` (`Self(lanes)`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u32x4_generic :: fn to_lanes",
+    "status": "added",
+    "fingerprint": "7210ff549422344f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Returns the `[u32; 4]` (`self.0`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "6aa82caacdcdb128",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`to_lanes`/`from_lanes` with `[u32x4_generic; 4]`, as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u32x4x4_generic :: fn from_lanes",
+    "status": "added",
+    "fingerprint": "210ca3138067ce16",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wraps the `[u32x4_generic; 4]` (`Self(lanes)`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u32x4x4_generic :: fn to_lanes",
+    "status": "added",
+    "fingerprint": "c6a8cec444578012",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Returns the `[u32x4_generic; 4]` (`self.0`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2_generic",
+    "status": "added",
+    "fingerprint": "181430b2d038d460",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`to_lanes`/`from_lanes` with `[u64; 2]`, as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2_generic :: fn from_lanes",
+    "status": "added",
+    "fingerprint": "7332370396f99467",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wraps the `[u64; 2]` (`Self(lanes)`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2_generic :: fn to_lanes",
+    "status": "added",
+    "fingerprint": "94e2f1e362a659aa",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Returns the `[u64; 2]` (`self.0`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "93bae191f966e058",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`to_lanes`/`from_lanes` with `[u64x2_generic; 4]`, as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2x4_generic :: fn from_lanes",
+    "status": "added",
+    "fingerprint": "0776685047c22e40",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Wraps the `[u64x2_generic; 4]` (`Self(lanes)`), as ppv-lite86."
+  },
+  {
+    "key": "impl MultiLane for u64x2x4_generic :: fn to_lanes",
+    "status": "added",
+    "fingerprint": "b4efde2e278368ed",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Returns the `[u64x2_generic; 4]` (`self.0`), as ppv-lite86."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4_generic",
+    "status": "added",
+    "fingerprint": "5058e9aa5d591257",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Rotations of the 32-bit words, as ppv-lite86 (generic.rs: `x.rotate_right(n)` on each word). Only the four that ChaCha uses (16, 20, 24, 25)."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4_generic :: fn rotate_each_word_right16",
+    "status": "added",
+    "fingerprint": "22856633e2519dee",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(16)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 16)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4_generic :: fn rotate_each_word_right20",
+    "status": "added",
+    "fingerprint": "a1c9b65fc0b8b12f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(20)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 20)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4_generic :: fn rotate_each_word_right24",
+    "status": "added",
+    "fingerprint": "5ff9f0fac77935cb",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(24)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 24)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4_generic :: fn rotate_each_word_right25",
+    "status": "added",
+    "fingerprint": "ae3e6f610a8b51db",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(25)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 25)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "5a84f07651a176ec",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Rotations of the 32-bit words, lane by lane, as ppv-lite86 (soft.rs `x4`: `x.rotate_right(n)` on each word). Only the four that ChaCha uses (16, 20, 24, 25)."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4x4_generic :: fn rotate_each_word_right16",
+    "status": "added",
+    "fingerprint": "0d07c2538a270057",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(16)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 16)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4x4_generic :: fn rotate_each_word_right20",
+    "status": "added",
+    "fingerprint": "d2aec278501f6f4a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(20)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 20)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4x4_generic :: fn rotate_each_word_right24",
+    "status": "added",
+    "fingerprint": "2eb12822d22b9b1f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(24)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 24)`."
+  },
+  {
+    "key": "impl RotateEachWord32 for u32x4x4_generic :: fn rotate_each_word_right25",
+    "status": "added",
+    "fingerprint": "a0d8c9617e77a3c9",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each word `rotate_right(25)`, as ppv-lite86. Verified: `r.words() == rotr_words(self.words(), 25)`."
+  },
+  {
+    "key": "impl Store for u32x4_generic",
+    "status": "added",
+    "fingerprint": "b997fda366d43f05",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`unpack` from `vec128_storage`, as ppv-lite86 (generic.rs:496-501)."
+  },
+  {
+    "key": "impl Store for u32x4_generic :: fn unpack",
+    "status": "added",
+    "fingerprint": "95a71278a3c65f9a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`Self(s.d)`, the same as ppv-lite86 (generic.rs:498-500), but safe."
+  },
+  {
+    "key": "impl Store for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "2bbbd50fd21d4ba1",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`unpack` from `vec512_storage`, lane by lane, as ppv-lite86's `x4` (soft.rs:359-369)."
+  },
+  {
+    "key": "impl Store for u32x4x4_generic :: fn unpack",
+    "status": "added",
+    "fingerprint": "5953b61408b3a7de",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Each lane `u32x4_generic::unpack(p.v128[i])`, as ppv-lite86 (soft.rs:361-368)."
+  },
+  {
+    "key": "impl Store for u64x2_generic",
+    "status": "added",
+    "fingerprint": "ed3a9ebe6f5661a8",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`unpack` from `vec128_storage` as two 64-bit lanes (ppv-lite86 generic.rs:502-507)."
+  },
+  {
+    "key": "impl Store for u64x2_generic :: fn unpack",
+    "status": "added",
+    "fingerprint": "d88c7c86de4a44a8",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Joins words 0,1 and 2,3 little-endian (`d0 | d1 << 32`). ppv-lite86 reads the union's `[u64; 2]` (`Self(s.q)`), which has native byte order: the same on little-endian targets. Only the little-endian `add_pos`/`d0123` use it. Verified to keep the words."
+  },
+  {
+    "key": "impl StoreBytes for u32x4_generic",
+    "status": "added",
+    "fingerprint": "da8bffa7120cf1c6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Little-endian loads and stores of 16 bytes, as ppv-lite86's `StoreBytes for u32x4_generic` (generic.rs)."
+  },
+  {
+    "key": "impl StoreBytes for u32x4_generic :: fn read_le_bytes",
+    "status": "added",
+    "fingerprint": "98b2056e369ae1ac",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Reads four little-endian words from 16 bytes. ppv-lite86's `unsafe_read_le` does `read_from_bytes(input).unwrap()` then `to_le` on each word: the same value on any target. The 16-byte length is a verified precondition (ppv-lite86 panics otherwise). Used for the key (`init_chacha`) and the XChaCha nonce."
+  },
+  {
+    "key": "impl StoreBytes for u32x4_generic :: fn write_le",
+    "status": "added",
+    "fingerprint": "32a572980127bd3c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Writes the four words as 16 little-endian bytes, as ppv-lite86's `write_le` (to_le, then `write_to(out).unwrap()`). The 16-byte length is a verified precondition. Used by `get_seed`."
+  },
+  {
+    "key": "impl Vec4 for u32x4_generic",
+    "status": "added",
+    "fingerprint": "37268778e7e31bed",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`extract`/`insert` of one word, as ppv-lite86 (generic.rs:694-705)."
+  },
+  {
+    "key": "impl Vec4 for u32x4_generic :: fn extract",
+    "status": "added",
+    "fingerprint": "6abb37d5b225b86f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`self.0[i as usize]`, the same as ppv-lite86; `i < 4` is verified at every call."
+  },
+  {
+    "key": "impl Vec4 for u32x4_generic :: fn insert",
+    "status": "added",
+    "fingerprint": "a6155c017647ee07",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`self.0[i as usize] = v; self`, the same as ppv-lite86; `i < 4` is verified at every call."
+  },
+  {
+    "key": "impl Vec4Ext for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "958141b10ec0ff5d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`transpose4`, as ppv-lite86's `Vec4Ext for x4<W>` (soft.rs:347-357)."
+  },
+  {
+    "key": "impl Vec4Ext for u32x4x4_generic :: fn transpose4",
+    "status": "added",
+    "fingerprint": "c92d9bd680f0b420",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Result `i` is lane `i` of `a`, `b`, `c` and `d`, the same as ppv-lite86 (soft.rs:351-356). In `refill_wide_impl` this turns the four rows of the four blocks into the four blocks."
+  },
+  {
+    "key": "impl Vector for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "c789d7e323bc722e",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`to_scalars`, as ppv-lite86's `Vector<[u32; 16]> for u32x4x4_generic` (generic.rs:633-648)."
+  },
+  {
+    "key": "impl Vector for u32x4x4_generic :: fn to_scalars",
+    "status": "added",
+    "fingerprint": "fb58abbf7d80bb94",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The 16 words lane by lane (`a[0..4], b[0..4], c[0..4], d[0..4]`), the same as ppv-lite86 (generic.rs:634-647)."
+  },
+  {
+    "key": "impl Word32 for u32",
+    "status": "added",
+    "fingerprint": "d9e399ecf054dedf",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect."
+  },
+  {
+    "key": "impl Words for u32x4_generic",
+    "status": "added",
+    "fingerprint": "f4d02e1f281f131f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl Words for u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "d035495f4ccc9ab7",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl Words for u64x2_generic",
+    "status": "added",
+    "fingerprint": "e134edc773a7f48a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl Words for u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "41ff18ee05f4a231",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl Words for vec128_storage",
+    "status": "added",
+    "fingerprint": "8df74f943f2b50a7",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl Words for vec512_storage",
+    "status": "added",
+    "fingerprint": "37f9d6ba83277b36",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty impl with no run-time effect. (The specification view: the words in memory order.)"
+  },
+  {
+    "key": "impl fmt :: Debug for BlockRng",
+    "status": "added",
+    "fingerprint": "89d343e55fd0dc8d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Copied unchanged from rand_core (rand_core 0.10.1 src/block.rs:121-130): it prints `core` and hides `results`. In `src/trusted.rs`, outside `verus!`: not verified (trusted base, listed in VERIFICATION.md). The `Debug` output of the RNGs is therefore unchanged; the differential test compares it."
+  },
+  {
+    "key": "impl fmt :: Debug for BlockRng :: fn fmt",
+    "status": "added",
+    "fingerprint": "251ec7a006f6b4cd",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`debug_struct(\"BlockRng\").field(\"core\", &self.core).finish_non_exhaustive()`, as in rand_core. In `src/trusted.rs`, outside `verus!`: not verified (trusted base, listed in VERIFICATION.md)."
+  },
+  {
+    "key": "simd::impl From for vec128_storage :: fn from",
+    "status": "added",
+    "fingerprint": "9cf6e6d9362a91c4",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The `from` of `From<u32x4_generic> for vec128_storage`: `Self { d: d.0 }`."
+  },
+  {
+    "key": "simd::impl From for vec128_storage :: fn from #1",
+    "status": "added",
+    "fingerprint": "7f3da82b9a1a0de6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The `from` of `From<u64x2_generic> for vec128_storage`: `[lo(q0), hi(q0), lo(q1), hi(q1)]`, the little-endian split (see the impl entry)."
+  },
+  {
+    "key": "simd::impl From for vec512_storage :: fn from",
+    "status": "added",
+    "fingerprint": "3d077da6f8a90424",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The `from` of `From<u64x2x4_generic> for vec512_storage`: lane by lane."
+  },
+  {
+    "key": "struct BlockRng",
+    "status": "added",
+    "fingerprint": "c0971faf230f098b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Copy of `rand_core::block::BlockRng` (rand_core 0.10.1 src/block.rs:113-118): the same fields (`results: G::Output`, `pub core: G`) and the same `#[derive(Clone)]`, in the private module `block`. It replaces rand_core's type in the private field `ChaChaXRng::rng`, because Verus cannot refer to rand_core's private `results`. `results` is `pub(crate)` here (private in rand_core), visible only inside this crate, and nothing new is exported. Risk: it will not follow future changes to rand_core 0.10.x."
+  },
+  {
+    "key": "struct GenericMachine",
+    "status": "added",
+    "fingerprint": "843bceaef540b34f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `GenericMachine` (generic.rs:440-441): a unit struct, `#[derive(Clone, Copy)]`. The only machine: every dispatched function calls `fn_impl` with it."
+  },
+  {
+    "key": "struct u32x4_generic",
+    "status": "added",
+    "fingerprint": "96894530de7421b5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `u32x4_generic([u32; 4])` (generic.rs:460-462). The field is `pub` here, and only `Clone, Copy` are derived (ppv-lite86 also has `Debug, PartialEq` and `#[repr(transparent)]`, which are unused here)."
+  },
+  {
+    "key": "struct u32x4x4_generic",
+    "status": "added",
+    "fingerprint": "b09cb2f0e15cf11c",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `u32x4x4_generic` = `x4<u32x4_generic>` (soft.rs:231: `x4<W>(pub [W; 4])`): four `u32x4` lanes, as a concrete struct instead of a generic wrapper. Same layout and the same lane-wise operations."
+  },
+  {
+    "key": "struct u64x2_generic",
+    "status": "added",
+    "fingerprint": "a2c639e859b98a80",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `u64x2_generic([u64; 2])` (generic.rs:466-468). The field is `pub`, and `Clone, Copy` are derived. Used only by the little-endian `add_pos`/`d0123`."
+  },
+  {
+    "key": "struct u64x2x4_generic",
+    "status": "added",
+    "fingerprint": "5fc3baa6f0499c5a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `u64x2x4_generic` = `x4<u64x2_generic>`: four `u64x2` lanes. Used only by the little-endian `d0123`."
+  },
+  {
+    "key": "struct vec128_storage",
+    "status": "added",
+    "fingerprint": "5ae8fac394a800a6",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Replaces ppv-lite86's `vec128_storage`, which on x86_64 is a `union` of `[u32; 4]`, `[u64; 2]`, `[u128; 1]` and `__m128i` (x86_64/mod.rs:112-117). Here it is a struct `{ pub d: [u32; 4] }` with `#[derive(Clone, Copy, PartialEq, Eq)]`. Its equality compares the four words, the same as ppv-lite86's comparison of the 128 bits (mod.rs:145-150). It is used for the rows of `ChaCha` (crate-private) and for `ChaCha`'s derived `PartialEq`, hence the cores' `==`. No `unsafe` union reads. Observable side effect: the union's `__m128i` gave it, and hence `ChaCha*Core`/`ChaCha*Rng`, alignment 16; the struct has alignment 4. Measured: `align_of` 16 -> 4, `size_of` unchanged (48 and 304), auto traits unchanged. Only code that depends on `align_of` or the layout of these `repr(Rust)` types can tell."
+  },
+  {
+    "key": "struct vec512_storage",
+    "status": "added",
+    "fingerprint": "124b50938161233f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `vec512_storage { v128: [vec128_storage; 4] }` (generic.rs:84-87): the same field. Only `Clone, Copy` are derived (ppv-lite86 also has `PartialEq, Eq, Default`, unused here). It is used only in the little-endian `d0123`, as the intermediate of `u64x2x4` -> `vec512_storage` -> `u32x4x4`."
+  },
+  {
+    "key": "trait ArithOps",
+    "status": "added",
+    "fingerprint": "44bc5a6523e40118",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `ArithOps` (types.rs:12: `Add<Output = Self> + AddAssign + Sized + Copy + Clone + BSwap`). `BSwap` is dropped (unused), and `Words` is added (the specification view). Its proof function, which states that `+`/`+=` are word-wise wrapping addition, is erased, so in a normal build the trait only has the bounds."
+  },
+  {
+    "key": "trait ArithOps64",
+    "status": "added",
+    "fingerprint": "7d8db5a91a248368",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "New trait. In ppv-lite86, `u64x2` implements `ArithOps`; here 64-bit lanes get a separate trait so that `+` can be specified as lane-wise 64-bit wrapping addition. Bounds only in a normal build (the proof function is erased)."
+  },
+  {
+    "key": "trait BitOps32",
+    "status": "added",
+    "fingerprint": "3e61d65155341644",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `BitOps32` (types.rs:27: `BitOps0 + RotateEachWord32`), reduced to what ChaCha uses: `BitXor` and the rotations. Bounds only in a normal build (the proof function, which specifies `^`, is erased)."
+  },
+  {
+    "key": "trait IntoWords",
+    "status": "added",
+    "fingerprint": "615ba5503bcbfa6b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty trait with no run-time effect. It states that the `Into` conversions to `vec128_storage`/`vec512_storage` keep the words."
+  },
+  {
+    "key": "trait LaneWords4",
+    "status": "added",
+    "fingerprint": "bfdc3e6536c66cfa",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same methods as ppv-lite86's `LaneWords4` (types.rs:95-99): `shuffle_lane_words1230`, `2301` and `3012`, specified as word rotations within each lane."
+  },
+  {
+    "key": "trait Lanes",
+    "status": "added",
+    "fingerprint": "a10b542205a20a84",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty trait with no run-time effect. It gives the words of an array of lanes, for the specifications of `MultiLane` and `Vector`."
+  },
+  {
+    "key": "trait Machine",
+    "status": "added",
+    "fingerprint": "4881288591b94ef2",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `Machine` (types.rs:231-), reduced:\n- It keeps the four vector types that `guts` uses (`u32x4`, `u64x2`, `u32x4x4`, `u64x2x4`). ppv-lite86 also has `u128x1`, `u32x4x2`, `u64x4` and others.\n- The default methods `unpack`, `vec` and `read_le` have ppv-lite86's bodies without the `unsafe` blocks: `V::unpack(s)`, `V::from_lanes(a)`, `V::read_le_bytes(input)` (ppv-lite86: `unsafe_read_le`).\n- There is no unsafe `instance()` constructor: `GenericMachine` is a plain unit struct."
+  },
+  {
+    "key": "trait MultiLane",
+    "status": "added",
+    "fingerprint": "fa2df99307ccf77a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same methods as ppv-lite86's `MultiLane` (types.rs:209-214): `to_lanes`, `from_lanes`."
+  },
+  {
+    "key": "trait RotateEachWord32",
+    "status": "added",
+    "fingerprint": "c135b451fa3bcc33",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `RotateEachWord32` (types.rs:31-), reduced to the rotations ChaCha uses: `rotate_each_word_right16`, `20`, `24`, `25`. ppv-lite86 also has 7, 8, 11, 12 and others."
+  },
+  {
+    "key": "trait Store",
+    "status": "added",
+    "fingerprint": "81ba985b946cf508",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `Store<S>` (types.rs:280-285). `unpack` is safe here: ppv-lite86 marks it `unsafe` because a SIMD type must match the CPU, which does not apply to the portable types."
+  },
+  {
+    "key": "trait StoreBytes",
+    "status": "added",
+    "fingerprint": "88690cf8703e7e72",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Counterpart of ppv-lite86's `StoreBytes` (types.rs:287-298), reduced to what `guts` uses. `read_le_bytes` is ppv-lite86's `unsafe_read_le`, renamed and safe; its 16-byte input length (ppv-lite86 panics otherwise) is a verified precondition. `write_le` is kept. The big-endian `unsafe_read_be` and `write_be` are unused and dropped."
+  },
+  {
+    "key": "trait Vec4",
+    "status": "added",
+    "fingerprint": "243fc144d0d4eb75",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same methods as ppv-lite86's `Vec4<W>` (types.rs:70-73): `extract`, `insert`."
+  },
+  {
+    "key": "trait Vec4Ext",
+    "status": "added",
+    "fingerprint": "becc62a9d9ec084d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same method as ppv-lite86's `Vec4Ext<W>` (types.rs:77-81): `transpose4`."
+  },
+  {
+    "key": "trait Vector",
+    "status": "added",
+    "fingerprint": "3c5e42a28c69594a",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same method as ppv-lite86's `Vector<T>` (types.rs:82-84): `to_scalars`."
+  },
+  {
+    "key": "trait Word32",
+    "status": "added",
+    "fingerprint": "0b74986808eb0c83",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty trait with no run-time effect. It gives the value of an element of a `Vec4`."
+  },
+  {
+    "key": "trait Words",
+    "status": "added",
+    "fingerprint": "73bfae1ea7f7f96b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification only: its items are specification or proof functions, which `verus!` erases, so in a normal build this is an empty trait with no run-time effect. It gives the words of a vector value in memory order: the view that all the vector specifications use."
+  },
+  {
+    "key": "imports",
+    "status": "changed",
+    "fingerprint": "092f8e152083d165",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The import changes follow the replacements. No new external dependency other than `vstd` (see `Cargo.toml`). The `serde` imports moved from `chacha` to `trusted` with the `serde` implementations (unchanged, not verified).\n- `guts`: `ppv_lite86` (`Machine`, the vector traits, `vec128_storage`, the `dispatch` macros) is replaced by `crate::simd`, the verified portable implementation.\n- `chacha`: `rand_core::block::BlockRng` is replaced by `crate::block::BlockRng`, the verified copy. `rand_core::block::Generator` is still imported.\n- `core::fmt` moved to `trusted` with the `Debug` implementations.\n- `vstd::prelude::*` is imported in the modules that contain `verus!`.\n- `block`, `simd` and `trusted` are new modules."
+  },
+  {
+    "key": "fn get_seed",
+    "status": "changed",
+    "fingerprint": "06092212eaa0a0a0",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`get_seed` (the key bytes) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX, SSE2) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn get_stream_param",
+    "status": "changed",
+    "fingerprint": "f9b425c5d4be245f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`get_stream_param` (read the block counter or the nonce) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX, SSE2) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn init_chacha",
+    "status": "changed",
+    "fingerprint": "5ecb83c8a5edd815",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`init_chacha` (the state from key and nonce (`ChaCha::new`)) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX, SSE2) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn init_chacha_x",
+    "status": "changed",
+    "fingerprint": "731c69a84da87e11",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`init_chacha_x` (XChaCha setup (unused, issue 2)) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX, SSE2) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). `#[allow(dead_code)]` is added: written out, the unused function would trigger the lint, which the external macro did not (issue 2). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn refill_narrow_rounds",
+    "status": "changed",
+    "fingerprint": "d1908a555c649882",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`refill_narrow_rounds` (the rounds of one block (XChaCha setup only; unused, issue 2)) is generated upstream by ppv-lite86's `dispatch!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX2, AVX, SSE4.1, SSSE3, SSE2, with `_mm256_zeroupper` after AVX) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn refill_wide",
+    "status": "changed",
+    "fingerprint": "bc8e1946ef7b96cb",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`refill_wide` (four ChaCha blocks (`refill4`)) is generated upstream by ppv-lite86's `dispatch!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX2, AVX, SSE4.1, SSSE3, SSE2, with `_mm256_zeroupper` after AVX) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "fn set_stream_param",
+    "status": "changed",
+    "fingerprint": "57713dfbef0009f5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "`set_stream_param` (set the block counter or the nonce) is generated upstream by ppv-lite86's `dispatch_light128!`. The inner `fn_impl` body is unchanged; only the dispatch around it differs. The annotated version is that macro written out for ppv-lite86's portable back-end: `let m = GenericMachine; fn_impl(m, ...)`, as `dispatch!` expands on non-x86 targets (ppv-lite86 generic.rs), with `GenericMachine` from `src/simd.rs` instead of ppv-lite86's SIMD machines. `fn_impl` is no longer `unsafe` (no target-feature intrinsics). With `std` (this configuration), upstream detects CPU features at run time (AVX, SSE2) and calls `unsafe` `#[target_feature]` wrappers. The annotated version has no run-time detection and no SIMD: same results, slower. It also puts `#[inline(always)]` on the outer function, as the no-`std` expansion does (a code-generation hint only). Evidence: verified against Claude's and the developer's specifications (VERIFICATION.md), unit tests, and the differential test against the original crate (800,000 calls, identical)."
+  },
+  {
+    "key": "file Cargo.toml",
+    "status": "changed",
+    "fingerprint": "05067488b5cecdb5",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Dependencies and metadata only; the package name, version, features and the other dependencies are unchanged:\n- `ppv-lite86` is removed: `src/simd.rs` replaces it.\n- `vstd` (pinned `=0.0.0-2026-12-06-0432`, no default features) is added. It provides the `verus!` macro, which erases specifications and proofs in a normal build, so `vstd` and its macro crates join the dependency tree.\n- Feature `std` now enables `vstd/std` instead of `ppv-lite86/std`, so it no longer turns on run-time CPU-feature detection (there is no SIMD).\n- `[package.metadata.verus] verify = true` is for `cargo verus verify`.\n- `rust-version = \"1.85\"` is unchanged, but the new `vstd` dependency declares no minimum Rust version. The copy builds on 1.93.1, 1.95.0 and 1.100; 1.85 is untested.\n- An empty `[workspace]` makes this copy build outside the `rngs` workspace.\n- The `[lints.rust]` entry declares the `verus_keep_ghost` and related `cfg`s, so they do not warn."
+  },
+  {
+    "key": "trust src/chacha.rs: #[cfg(verus_keep_ghost)] mod specs {",
+    "status": "trust marker",
+    "fingerprint": "87e38cefa6e15b00",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only spec impls for each RNG and core, absent from a normal build:\n- `GeneratorSpecImpl` (what `generate` produces): checked, since the cores' `generate` is verified against it.\n- `TryRngSpecImpl::try_rng_inv = index_ok`: the definition used by the trusted assumption on `try_fill_bytes`, see `trusted.rs`.\n- `PartialEqSpecImpl` for the cores, the RNGs and the abstract states (`obeys_eq_spec() == true`): checked. Each `eq` is verified against `eq_spec`, and weakening an `eq_spec` makes verification fail.\n- `FromSpecImpl` with `obeys_from_spec() == false`: no claim; the conversions are specified by their own `ensures`."
+  },
+  {
+    "key": "trust src/guts.rs: #[cfg(verus_keep_ghost)] mod eq_specs {",
+    "status": "trust marker",
+    "fingerprint": "082200760fa8af33",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only `PartialEqSpecImpl`s for `vec128_storage` (`self.d@ =~= other.d@`) and `ChaCha` (`self.same(other)`, the developer's commented-out contract), absent from a normal build. Checked, not assumed: the derived `PartialEq` impls are verified against them."
+  },
+  {
+    "key": "trust src/lib.rs: #![cfg_attr(verus_keep_ghost, feature(sized_hierarchy), allow(missing_debug_implementations))]",
+    "status": "trust marker",
+    "fingerprint": "d757ea04abf7a61b",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "A crate attribute applied only in verification builds (`verus_keep_ghost`). `sized_hierarchy` is needed for the `PointeeSized` bounds in `trusted.rs`. `allow(missing_debug_implementations)` is for the specification functions of the public types, which return crate-private types. In a normal build both lints and features are as upstream."
+  },
+  {
+    "key": "trust src/lib.rs: #[cfg(verus_keep_ghost)] mod checks;",
+    "status": "trust marker",
+    "fingerprint": "59e0922c73bf7032",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only module `src/checks.rs`: client code verified against the public specifications (exact positions, `From` a core, `==`, clones, issue 1). No `assume`, `admit` or `external_body`, and absent from a normal build."
+  },
+  {
+    "key": "trust src/lib.rs: #[cfg(verus_keep_ghost)] mod equiv;",
+    "status": "trust marker",
+    "fingerprint": "698a0184acf9ab8d",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only module `src/equiv.rs`: lemmas proving that Claude's and the developer's specifications of the ChaCha core agree. Proof functions only, with no `assume`, `admit` or `external_body`, and absent from a normal build."
+  },
+  {
+    "key": "trust src/lib.rs: #[cfg(verus_keep_ghost)] mod reference;",
+    "status": "trust marker",
+    "fingerprint": "34ea806405c3f588",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only module `src/reference.rs`: the developer's specification functions, copied unchanged from `verus_human_writtent_spec`. Spec functions only, no exec code, absent from a normal build."
+  },
+  {
+    "key": "trust src/simd.rs: #[cfg(verus_keep_ghost)] mod operator_specs {",
+    "status": "trust marker",
+    "fingerprint": "66e005f5066b45ba",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Verification-only `vstd` spec impls for `+`, `+=`, `^` and `From` on the portable vector types (`AddSpecImpl`, `AddAssignSpecImpl`, `BitXorSpecImpl`, `FromSpecImpl`, all `obeys_*_spec() == true`). Not an assumption: vstd's trait specifications require each implementation to return the stated `*_spec`, so Verus verifies the exec `add`, `add_assign`, `bitxor` and `from` against them. Absent from a normal build."
+  },
+  {
+    "key": "trust src/trusted.rs: #[cfg(verus_keep_ghost)] pub mod external_specs {",
+    "status": "trust marker",
+    "fingerprint": "ea3aed5b18392443",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "The trusted base: review this one. It holds the Verus external specifications of the traits this crate implements or calls, present only in verification builds. `--no-cheating` rejects the six trait-method declarations here; only `generate` and `try_fill_bytes` have contracts:\n- `core::error::Error`, `AsRef`, `AsMut`: bounds only.\n- `rand_core::block::Generator`: `generate` ensures `final(self) == old.generate_next()` and `output == old.generate_output()`. Assumed for every implementor; this crate's cores are verified to meet it, and the `BlockRng` copy relies on it.\n- `SeedableRng`: no contract.\n- `TryRng`: only `try_fill_bytes` has a contract, `requires old(self).try_rng_inv()` (`index_ok`, a valid buffer index) and `ensures final(self).try_rng_inv()`. This is an unchecked assumption about callers, including rand_core's `Rng::fill_bytes` and user code. It is reduced from `../verus/`, which required the full invariant `wf` for all three methods.\n- `TryCryptoRng`: a marker."
+  }
+]
