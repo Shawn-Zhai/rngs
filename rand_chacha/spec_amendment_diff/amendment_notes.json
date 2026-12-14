@@ -1,0 +1,1585 @@
+{
+  "summary": "`verus_fixed/` is `verus/` amended with the developer's specification (`verus_human_writtent_spec/`) as the reference: every public function, and every function the developer specified, carries both specifications, all verified, with the executable code unchanged. Most changed contracts only add the developer's clauses next to Claude's (**restatement**), in the developer's vocabulary (**bridge**: `reference.rs`, copied verbatim, and accessors such as `spec_seed` and `cursor`), proved equivalent in `equiv.rs`. The amendment also adds guarantees Claude's contracts lacked (**gap**): exact positions after output and `set_stream` (ISSUES.md S1), the buffer after `From` (S2), `==` on the generators, cores and `ChaCha` (S3), the cursor, and lemmas for `Clone` and `index_ok` (D3). It weakens preconditions (**precondition**, **trust**): the `try_*` methods no longer assume `wf` (S4); `try_fill_bytes` keeps the assumption `index_ok`, because the developer's contract, with none, cannot be proved (D1, **reference-defect**). No clause was dropped: the 21 removed clauses are Claude's, kept under `old(self).wf() ==>` or replaced by weaker preconditions. `checks.rs` (no value kind) is verified client code.",
+  "items": [
+    {
+      "key": "block :: impl BlockRng :: fn next_word",
+      "value": [
+        "precondition"
+      ],
+      "clauses": {},
+      "agent_note": "Precondition weakened from `old(self).wf()` (a valid read index) to `2 <= N <= u32::MAX`, a fact about the buffer size (N = 64 for the ChaCha generators). The code checks the index before reading and does not panic in any state, so it is verified for every state; the postconditions are unchanged. This lets `try_next_u32`/`try_next_u64` be verified without a precondition (ISSUES.md S4, D2)."
+    },
+    {
+      "key": "block :: impl BlockRng :: fn next_u64_from_u32",
+      "value": [
+        "precondition"
+      ],
+      "clauses": {},
+      "agent_note": "Precondition weakened from `old(self).wf()` (a valid read index) to `2 <= N <= u32::MAX`, a fact about the buffer size (N = 64 for the ChaCha generators). The code checks the index before reading and does not panic in any state, so it is verified for every state; the postconditions are unchanged. This lets `try_next_u32`/`try_next_u64` be verified without a precondition (ISSUES.md S4, D2)."
+    },
+    {
+      "key": "block :: impl BlockRng :: fn fill_bytes",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Comment only: why `fill_bytes` needs a valid read index (an index outside `1..=N` with an empty `dest` fails a `debug_assert!`; ISSUES.md D1). Its contract is unchanged."
+    },
+    {
+      "key": "chacha :: broadcast use",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "`broadcast use equiv::lemma_same_iff` (equal ChaCha states are those with the same seed, counter and nonce), for the derived `PartialEq` of the cores; with a section comment on the developer's cursor."
+    },
+    {
+      "key": "chacha :: fn mod_period",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Helper `p % reference::period()`, used by the developer's clause of the conversion from the serializable state."
+    },
+    {
+      "key": "chacha :: fn chacha_cursor",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's cursor of a buffer and a ChaCha state: (block counter, buffer word 0). Defines `cursor()`."
+    },
+    {
+      "key": "chacha :: fn step_cursor",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "Proof helper: the cursor after producing one word."
+    },
+    {
+      "key": "chacha :: fn lemma_advance_cursor_step",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: `advance_cursor` (developer's) advances by single steps. Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_buf_index",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: The read index of a buffer that satisfies the invariant. Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_chacha_step_cursor",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: The cursor after one word of output (`chacha_step`). Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_seek_cursor",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: `set_word_pos`: the developer's cursor after seeking. Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_aligned_pos",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: A block-aligned position `c * 16` is less than 2^68. Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_pos_mod",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: Arithmetic of positions modulo 2^68. Used to prove the developer's cursor clauses."
+    },
+    {
+      "key": "chacha :: fn lemma_raw_pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New public lemma: the position `get_word_pos` computes is the developer's `raw_pos` of the cursor. Relates Claude's `word_pos` to the developer's `spec_word_pos`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXCore :: fn spec_seed",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's seed of a core (`spec_seed`), defined as that of its ChaCha state; used by the developer's clauses of the core and the generators."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXCore :: fn spec_counter",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's block counter of a core (`spec_counter`), defined as that of its ChaCha state; used by the developer's clauses of the core and the generators."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXCore :: fn spec_stream",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's stream of a core (`spec_stream`), defined as that of its ChaCha state; used by the developer's clauses of the core and the generators."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXCore :: fn initialized",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `initialized` (seed, counter 0, stream 0), same text as in verus_human_writtent_spec."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXCore :: fn lemma_clone",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New public lemma: a clone of a core equals it. The derived `Clone` only gives `cloned` facts about the private fields; with this lemma callers get `c == core`."
+    },
+    {
+      "key": "chacha :: impl Generator for $ ChaChaXCore :: fn generate",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's contract of `generate` (the original had only the trusted `GeneratorSpec`: output `keystream4`, core `advanced`): seed and stream unchanged, counter + 4, output = `reference::wide(seed, stream, counter, rounds)`. Follows from the original by `equiv::lemma_wide`."
+    },
+    {
+      "key": "chacha :: impl SeedableRng for $ ChaChaXCore :: fn from_seed",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r.initialized(seed@)` (seed, counter 0, stream 0). Follows from the original word-level clauses (`equiv::lemma_spec_seed`, `lemma_spec_counter_nonce`)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn spec_seed",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's seed of a generator, defined from its ChaCha state (the developer's reads the state through rand_core's private `BlockRng` fields, with uninterpreted functions)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn spec_stream",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's stream of a generator, defined as the nonce of its ChaCha state."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn cursor",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's cursor (block counter, read index): `chacha_cursor` of the buffer and the state. The read index is word 0 of the verified `BlockRng` copy's buffer."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn index_ok",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `index_ok` (read index in `1..=64`), defined as the verified `BlockRng`'s `wf_view`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn initialized",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `initialized`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn spec_word_pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `spec_word_pos`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn canonical_pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `canonical_pos`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn advance",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `advance`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn same_abstract",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `same_abstract`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn next_word_spec",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `next_word_spec`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn next_u64_spec",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `next_u64_spec`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn bytes_spec",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `bytes_spec`, same text as in verus_human_writtent_spec/src/chacha.rs (paths to `crate::reference`); used by the developer's clauses of the generators' methods."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_clone",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New public lemma: a clone of a generator equals it (so it produces the same outputs). The derived `Clone` only gives `cloned` facts about the private fields."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_wf_index_ok",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New public lemma: `wf()` implies `index_ok()`. The developer states `get_word_pos`, `eq` and the conversion to the serializable state for generators with `index_ok`, but both are closed and nothing ensured `index_ok`, so callers could not use them (D3)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_dev",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: under `index_ok`, the developer's seed, stream and position are Claude's `seed`, `stream` and `word_pos`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_dev_output",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: the developer's outputs (`next_word_spec`, `next_u64_spec`, `bytes_spec`) are Claude's keystream outputs."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_dev_wf",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: Claude's `wf` implies the developer's invariant (valid read index, and the unread buffer words are the reference `wide` output of the four blocks before the counter)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_output_dev",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: the developer's view of `m` words of output from a state with `wf`: the cursor advances by `m` steps and the position by `m`. Used for `try_next_u64`, `try_fill_bytes` and `lemma_next_word`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_next_word",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: one word of output from a state with `wf`, in both specifications (word and state after). Used for `try_next_u32`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn lemma_steps_cursor",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: the developer's cursor after `m` words of output."
+    },
+    {
+      "key": "chacha :: impl SeedableRng for $ ChaChaXRng :: fn from_seed",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r.initialized(seed@)`: `wf`, seed, stream 0 and cursor `(0, 64)`. Follows from the original clauses: the cursor from `r.word_pos() == 0` (with a read index in `1..=64`, the only cursor at position 0 is `(0, 64)`)."
+    },
+    {
+      "key": "chacha :: impl TryRng for $ ChaChaXRng",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Comments: each method is specified twice (the developer's clauses and Claude's), and the trusted specification adds one assumption, for `try_fill_bytes`. The contracts are separate items."
+    },
+    {
+      "key": "chacha :: impl TryRng for $ ChaChaXRng :: fn try_next_u32",
+      "value": [
+        "precondition",
+        "gap",
+        "restatement"
+      ],
+      "clauses": {
+        "r.is_ok()": "restatement",
+        "advance(": "gap",
+        "next_word_spec": "restatement",
+        "index_ok": "gap",
+        "&&&": "precondition"
+      },
+      "agent_note": "Claude's precondition `wf` (from its trusted `TryRng` specification) is removed: a trait method implementation cannot have its own, and the code needs none (ISSUES.md S4). Claude's original postconditions are kept, conditional on `old(self).wf()`, so a caller with `wf` gets what it got before; `final(self).index_ok()` now holds for every state. Added: the developer's clauses. `advance` also fixes the cursor, hence the exact `get_word_pos` afterwards, where the original gave the position only modulo 2^68 (S1); `next_word_spec` restates the original output (`lemma_dev_output`). The removed clauses are the original ones, moved under `old(self).wf() ==>`."
+    },
+    {
+      "key": "chacha :: impl TryRng for $ ChaChaXRng :: fn try_next_u64",
+      "value": [
+        "precondition",
+        "gap",
+        "restatement"
+      ],
+      "clauses": {
+        "r.is_ok()": "restatement",
+        "advance(": "gap",
+        "next_u64_spec": "restatement",
+        "index_ok": "gap",
+        "&&&": "precondition"
+      },
+      "agent_note": "Claude's precondition `wf` (from its trusted `TryRng` specification) is removed: a trait method implementation cannot have its own, and the code needs none (ISSUES.md S4). Claude's original postconditions are kept, conditional on `old(self).wf()`, so a caller with `wf` gets what it got before; `final(self).index_ok()` now holds for every state. Added: the developer's clauses. `advance` also fixes the cursor, hence the exact `get_word_pos` afterwards, where the original gave the position only modulo 2^68 (S1); `next_u64_spec` restates the original output (`lemma_dev_output`). The removed clauses are the original ones, moved under `old(self).wf() ==>`."
+    },
+    {
+      "key": "chacha :: impl TryRng for $ ChaChaXRng :: fn try_fill_bytes",
+      "value": [
+        "precondition",
+        "gap",
+        "restatement",
+        "reference-defect"
+      ],
+      "clauses": {
+        "advance(": "gap",
+        "bytes_spec": "restatement",
+        "index_ok": "gap",
+        "&&&": "precondition"
+      },
+      "agent_note": "Claude's precondition is weakened from `wf` to `index_ok` (the trusted `try_rng_inv`, a separate item). The original postconditions are kept, conditional on `old(self).wf()`; `final(self).index_ok()` holds for every state. Added: the developer's clauses: `advance` (exact cursor, S1) and `bytes_spec`, which restates the original bytes (`lemma_dev_output`). The developer's contract has no precondition at all, which cannot be proved (D1), hence the remaining `index_ok` assumption. The removed clauses are the original ones, moved under `old(self).wf() ==>`."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn get_word_pos",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postcondition `r == spec_word_pos()`, conditional on `index_ok` (the developer's requires `index_ok` instead, which the code does not need; D4). Follows from the original `r == self.word_pos()` (`lemma_raw_pos`)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn set_word_pos",
+      "value": [
+        "restatement",
+        "gap"
+      ],
+      "clauses": {
+        "cursor()": "gap",
+        "*": "restatement"
+      },
+      "agent_note": "Adds the developer's postconditions. Seed, stream and `spec_word_pos` restate the original ones (`spec_word_pos` is the original `word_pos`, modulo 2^68). `cursor() == seek_cursor(..)` is new: it also fixes the read index, which a position alone does not (a multiple of 16 has several cursors). The developer's precondition `index_ok` is not needed (D4)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn set_stream",
+      "value": [
+        "restatement",
+        "gap"
+      ],
+      "clauses": {
+        "cursor()": "gap",
+        "spec_word_pos": "gap",
+        "*": "restatement"
+      },
+      "agent_note": "Adds the developer's postconditions. Seed, stream and `canonical_pos` restate the original ones. The cursor (`stream_cursor`) and `spec_word_pos() == old.canonical_pos()` are new: the original gave the position after `set_stream` only modulo 2^68, so `get_word_pos` afterwards was unknown (S1)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn get_stream",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r == spec_stream()`, the original `stream()` in the developer's terms (`lemma_spec_counter_nonce`)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn get_seed",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r@ == spec_seed()`, the original `seed()` in the developer's terms (`equiv::lemma_spec_seed`)."
+    },
+    {
+      "key": "chacha :: impl From for $ ChaChaXRng :: fn from",
+      "value": [
+        "gap",
+        "restatement"
+      ],
+      "clauses": {
+        "cursor()": "gap",
+        "*": "restatement"
+      },
+      "agent_note": "`From<ChaChaXCore>`: adds the developer's postconditions. Seed and stream follow from the original `r.chacha() == core.chacha()`; the cursor `(core.spec_counter(), 64)` (an empty buffer) is new: the original left the buffer, hence the position and the next output, unspecified (S2)."
+    },
+    {
+      "key": "chacha :: impl PartialEq for $ ChaChaXRng :: fn eq",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "The original `eq` had no contract (S3: the derived `PartialEq` of the serializable state was excluded from verification). Adds Claude's unconditional clause (equal seed, stream and `get_word_pos`) and the developer's (`same_abstract`, for generators with `index_ok`)."
+    },
+    {
+      "key": "chacha :: struct $ #3",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`#[verifier::external_derive]` now excludes only `Debug`, `Serialize` and `Deserialize`: the derived `PartialEq`/`Eq` of the serializable state are verified (against `eq_spec`), which gives `ChaChaXRng::eq` its contract (S3)."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn spec_seed #2",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's seed of the serializable state (`spec_seed`): its field. Used by the developer's clauses of the conversions."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn spec_stream #2",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's stream of the serializable state (`spec_stream`): its field. Used by the developer's clauses of the conversions."
+    },
+    {
+      "key": "chacha :: impl $ ChaChaXRng :: fn pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's word position of the serializable state (`pos`): its field. Used by the developer's clauses of the conversions."
+    },
+    {
+      "key": "chacha :: impl From for $ ChaChaXRng :: fn from #2",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Conversion to the serializable state: adds the developer's postconditions (seed, stream, and the position for generators with `index_ok`). They restate the original ones."
+    },
+    {
+      "key": "chacha :: impl From for super::$ ChaChaXRng :: fn from",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Conversion from the serializable state: adds the developer's postconditions (seed, stream, and `spec_word_pos` = the serialized position modulo 2^68). They restate the original ones."
+    },
+    {
+      "key": "chacha::specs :: impl crate::trusted::external_specs::TryRngSpecImpl for $ ChaChaXRng",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Comment updated for the reduced assumption; the change of `try_rng_inv` is its own item."
+    },
+    {
+      "key": "chacha::specs :: impl crate::trusted::external_specs::TryRngSpecImpl for $ ChaChaXRng :: fn try_rng_inv",
+      "value": [
+        "trust",
+        "precondition",
+        "reference-defect"
+      ],
+      "clauses": {},
+      "agent_note": "The trusted assumption of `TryRng::try_fill_bytes` is reduced from the full invariant `wf` (the buffer holds the keystream) to `index_ok` (read index in `1..=64`), which the code needs: with a bad index and an empty `bytes`, `fill_bytes` fails a `debug_assert!`. The developer's contract has no precondition, which cannot be proved (D1); this is the smallest assumption that works (S4)."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXCore",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New: `==` on the cores (derived `PartialEq`, previously unspecified) is equal seed, counter and stream, i.e. the same ChaCha state (`equiv::lemma_same_iff`). Verus checks the derived code against it."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXCore :: fn obeys_eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`true`: Verus uses `eq_spec` for `==` on the cores."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXCore :: fn eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "Equal seed, counter and stream (the developer's accessors)."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXRng",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`==` on the generators: from unspecified (`obeys_eq_spec` false, `eq_spec` arbitrary) to equal seed, stream and `get_word_pos` (S3). Its two functions are separate items."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXRng :: fn obeys_eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`false` -> `true`: Verus now uses `eq_spec` for `==` on the generators, checked against `eq`."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for $ ChaChaXRng :: fn eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`arbitrary()` -> equal seed, stream and `word_pos`, as `eq` ensures (S3)."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for super::$ ChaChaXRng",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New: the derived `==` on the serializable state compares its fields. Verus checks the derived code against it (removing the `word_pos` comparison makes verification fail); `ChaChaXRng::eq` relies on it (S3)."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for super::$ ChaChaXRng :: fn obeys_eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`true`: Verus uses `eq_spec` for `==` on the serializable state."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for super::$ ChaChaXRng :: fn eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "Field-wise equality: seed, stream and word position."
+    },
+    {
+      "key": "chacha::specs :: impl vstd::std_specs::convert::FromSpecImpl for $ ChaChaXRng",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Comment only: no longer mentions `PartialEq`, which now has its own specification."
+    },
+    {
+      "key": "checks :: module",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New module `checks.rs`: client code verified against the public specifications only, showing what callers can prove now (ISSUES.md S1-S3, issue 1, the derived `Clone`/`PartialEq`)."
+    },
+    {
+      "key": "checks :: imports",
+      "value": [],
+      "clauses": {},
+      "agent_note": "Imports of `checks.rs`."
+    },
+    {
+      "key": "checks :: fn exact_positions",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): exact `get_word_pos` after output, seeking and `set_stream` (fails against ../verus/, S1)."
+    },
+    {
+      "key": "checks :: fn from_core",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): a generator `From` a core starts at the core's counter with an empty buffer (fails against ../verus/, S2)."
+    },
+    {
+      "key": "checks :: fn equality",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): two generators from the same seed are `==` (fails against ../verus/, S3)."
+    },
+    {
+      "key": "checks :: fn chacha_clone_eq",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): the developer's commented-out contracts of `ChaCha`'s `clone` and `eq` hold for the derived implementations."
+    },
+    {
+      "key": "checks :: fn core_clone_eq",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): a clone of a core is equal, and `==` compares seed, counter and stream."
+    },
+    {
+      "key": "checks :: fn rng_clone",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): a clone of a generator is equal and produces the same outputs."
+    },
+    {
+      "key": "checks :: fn issue_1",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): issue 1 from the specifications: after seeking to 2^68 - 11 and 15 words, `get_word_pos` is 2^68 + 4."
+    },
+    {
+      "key": "checks :: fn serde_round_trip",
+      "value": [],
+      "clauses": {},
+      "agent_note": "New verified client code (not built normally; not part of the specification or proofs): issue 1: converting to the serializable state and back does not give an equal generator."
+    },
+    {
+      "key": "equiv :: imports",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Imports of `equiv.rs`."
+    },
+    {
+      "key": "equiv :: module",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New module `equiv.rs`: lemmas that the two specifications of the ChaCha core agree (quarter rounds to keystream bytes, the state's seed/counter/nonce, `new`, XChaCha setup)."
+    },
+    {
+      "key": "equiv :: fn lemma_add32",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: `wrapping_add` is the reference addition modulo 2^32."
+    },
+    {
+      "key": "equiv :: fn lemma_rotl",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: `rotate_left` by `n < 32` is the reference rotation."
+    },
+    {
+      "key": "equiv :: fn lemma_quarter_round",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Claude's quarter round is the reference `qr`."
+    },
+    {
+      "key": "equiv :: fn lemma_qr_at",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: A quarter round at four positions agrees with the reference `qr_at`."
+    },
+    {
+      "key": "equiv :: fn lemma_column_round",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Claude's column round is the reference `column`."
+    },
+    {
+      "key": "equiv :: fn lemma_diagonal_round",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Claude's diagonal round is the reference `diagonal`."
+    },
+    {
+      "key": "equiv :: fn lemma_double_rounds",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: `n` double rounds agree with the reference `spec_rounds`."
+    },
+    {
+      "key": "equiv :: fn lemma_double_rounds_len",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The double rounds keep the length of the state."
+    },
+    {
+      "key": "equiv :: fn lemma_byte",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Byte `j` of a word: reference `byte` and `byte_of`."
+    },
+    {
+      "key": "equiv :: fn lemma_join64",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Joining two words: reference `join64` and `join`."
+    },
+    {
+      "key": "equiv :: fn lemma_lo_hi",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The low and high words of a 64-bit value."
+    },
+    {
+      "key": "equiv :: fn lemma_le32_le_word",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Reading a word from bytes: reference `le32` and `le_word`."
+    },
+    {
+      "key": "equiv :: fn lemma_le32_of_bytes",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The four little-endian bytes of a word, read back."
+    },
+    {
+      "key": "equiv :: fn lemma_le32_le_bytes",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Word `k` of the little-endian bytes of words is word `k`."
+    },
+    {
+      "key": "equiv :: fn lemma_spec_seed",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The developer's seed of a state is the little-endian bytes of its key rows."
+    },
+    {
+      "key": "equiv :: fn lemma_spec_counter_nonce",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The developer's counter and nonce of a state are its `block_pos` and `nonce`."
+    },
+    {
+      "key": "equiv :: fn seed_has_key",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Spec helper: the seed bytes and the key words agree."
+    },
+    {
+      "key": "equiv :: fn lemma_seed_has_key",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The little-endian bytes of the key words have those words."
+    },
+    {
+      "key": "equiv :: fn lemma_initial",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The reference input state of a block is the RFC 8439 state of the key words."
+    },
+    {
+      "key": "equiv :: fn lemma_block",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The reference block function is the RFC 8439 block function."
+    },
+    {
+      "key": "equiv :: fn lemma_counter_add",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Reference `counter_add` of a small number is `wrapping_add`."
+    },
+    {
+      "key": "equiv :: fn lemma_wide",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The reference `wide` of a state's seed, nonce and counter is `keystream4` (the four blocks of `refill4`)."
+    },
+    {
+      "key": "equiv :: fn lemma_word",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The reference keystream word is the keystream word."
+    },
+    {
+      "key": "equiv :: fn lemma_output_bytes",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The reference `output_bytes` are the little-endian bytes of the next keystream words."
+    },
+    {
+      "key": "equiv :: fn new_d_words",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Spec helper: the last row `ChaCha::new` builds from a nonce (Claude's specification)."
+    },
+    {
+      "key": "equiv :: fn lemma_new",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: `ChaCha::new`: the developer's postconditions follow from Claude's."
+    },
+    {
+      "key": "equiv :: fn lemma_xchacha",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: XChaCha setup (`init_chacha_x`): the developer's postconditions follow from Claude's."
+    },
+    {
+      "key": "equiv :: fn lemma_narrow_input",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The input state of `refill_narrow_rounds` is the reference initial state."
+    },
+    {
+      "key": "equiv :: fn lemma_set_param",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Setting a 64-bit value in two words of the last row (`set_stream_param`)."
+    },
+    {
+      "key": "equiv :: fn lemma_advance_pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: The block position advanced by `i` (`add_pos`, `d0123`, `refill4`)."
+    },
+    {
+      "key": "equiv :: fn lemma_same_iff",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: Broadcast: two ChaCha states are equal exactly when they have the same seed, counter and nonce. Used for `==` on the cores."
+    },
+    {
+      "key": "equiv :: fn lemma_d0123",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New: `d0123`: the developer's postcondition follows from Claude's."
+    },
+    {
+      "key": "guts :: module",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Lines of `guts.rs` outside its items: comments on the developer's specification of `ChaCha::eq`/`clone` and on the double specification of `ChaCha`'s methods, and the `mod eq_specs` header."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn spec_seed",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's seed (32 little-endian bytes of rows `b` and `c`), same text as in verus_human_writtent_spec/src/guts.rs, reading the rows of ppv-lite86's `vec128_storage` (`.d@`) where the developer's rows are `[u32; 4]`."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn spec_counter",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's block counter (`d` words 0 and 1), same text as in verus_human_writtent_spec/src/guts.rs, reading the rows of ppv-lite86's `vec128_storage` (`.d@`) where the developer's rows are `[u32; 4]`."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn spec_nonce",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's nonce (`d` words 2 and 3), same text as in verus_human_writtent_spec/src/guts.rs, reading the rows of ppv-lite86's `vec128_storage` (`.d@`) where the developer's rows are `[u32; 4]`."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn same",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's state equality (same rows), same text as in verus_human_writtent_spec/src/guts.rs, reading the rows of ppv-lite86's `vec128_storage` (`.d@`) where the developer's rows are `[u32; 4]`."
+    },
+    {
+      "key": "guts :: mod eq_specs",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New module (ghost only): `PartialEqSpecImpl`s for `vec128_storage` and `ChaCha`, so Verus verifies their derived `PartialEq` against a specification."
+    },
+    {
+      "key": "guts::eq_specs :: imports",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Import for the `eq_specs` module."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for vec128_storage",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New: `==` on `vec128_storage` (derived) is equality of its four words."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for vec128_storage :: fn obeys_eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`true`: Verus uses `eq_spec` for `==` on `vec128_storage`."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for vec128_storage :: fn eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "Equal words (`self.d@ =~= other.d@`)."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for ChaCha",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "New: `==` on `ChaCha` (derived) is the developer's commented-out contract of `eq`, `r == self.same(other)`."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for ChaCha :: fn obeys_eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`true`: Verus uses `eq_spec` for `==` on `ChaCha`."
+    },
+    {
+      "key": "guts::eq_specs :: impl vstd::std_specs::cmp::PartialEqSpecImpl for ChaCha :: fn eq_spec",
+      "value": [
+        "gap"
+      ],
+      "clauses": {},
+      "agent_note": "`self.same(other)`, the developer's commented-out contract."
+    },
+    {
+      "key": "guts :: impl State",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The impl that holds `State::words`."
+    },
+    {
+      "key": "guts :: impl State :: fn words",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "A `State`'s 16 words (rows concatenated), for the developer-style clauses of `round`, `diagonalize`, `undiagonalize` and `refill_narrow_rounds`."
+    },
+    {
+      "key": "guts :: fn lemma_state_words",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: the words of a single-block state are its block."
+    },
+    {
+      "key": "guts :: fn round",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's view: each block of the state after `round` is the reference `column` round of the input block. Follows from the original `round_post` (lemmas in `guts.rs` and `equiv.rs`)."
+    },
+    {
+      "key": "guts :: fn diagonalize",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's view: each block after `diagonalize` is the reference permutation `diagonalize_words` of the input block (for `rows_wf` inputs). Follows from the original `shuffle_post` (`lemma_shuffle_blocks`)."
+    },
+    {
+      "key": "guts :: fn undiagonalize",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's view: each block after `undiagonalize` is the reference `undiagonalize_words` of the input block (for `rows_wf` inputs). Follows from the original `shuffle_post` (`lemma_shuffle_blocks`)."
+    },
+    {
+      "key": "guts :: fn lemma_shuffle_blocks",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New lemma: the developer's permutations `diagonalize_words`/`undiagonalize_words` of a block are the lane rotations of rows `b`, `c`, `d` that the code performs."
+    },
+    {
+      "key": "guts :: impl ChaCha #2",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Comments marking the developer's clauses of `ChaCha`'s methods; the clauses are the methods' items."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn new",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (seed = key, counter and nonce from the nonce bytes). They follow from the original word-level ones (`equiv::lemma_new`)."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn refill4",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions: seed and nonce unchanged, counter + 4, output = `reference::wide`. They follow from the original (`keystream4`, `advanced4`) by `equiv::lemma_wide`."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn set_block_pos",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (counter = value, seed and nonce unchanged); they follow from the original word-level ones."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn get_block_pos",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r == spec_counter()`, the original `block_pos()` (`equiv::lemma_spec_counter_nonce`)."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn set_nonce",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (nonce = value, seed and counter unchanged); they follow from the original word-level ones."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn get_nonce",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r == spec_nonce()`, the original `nonce()` (`equiv::lemma_spec_counter_nonce`)."
+    },
+    {
+      "key": "guts :: impl ChaCha :: fn get_seed",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r@ == spec_seed()`, the original key bytes (`equiv::lemma_spec_seed`)."
+    },
+    {
+      "key": "guts :: fn add_pos",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (counter + i with wrap-around, nonce words unchanged); they follow from the original `advance_pos` (`equiv::lemma_advance_pos`). `#2` is the other cfg variant."
+    },
+    {
+      "key": "guts :: fn d0123",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postcondition (lane i: counter + i, nonce words unchanged); it follows from the original `advance_pos` lanes (`equiv::lemma_d0123`). `#2` is the other cfg variant."
+    },
+    {
+      "key": "guts :: fn add_pos #2",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (counter + i with wrap-around, nonce words unchanged); they follow from the original `advance_pos` (`equiv::lemma_advance_pos`). `#2` is the other cfg variant."
+    },
+    {
+      "key": "guts :: fn d0123 #2",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postcondition (lane i: counter + i, nonce words unchanged); it follows from the original `advance_pos` lanes (`equiv::lemma_d0123`). `#2` is the other cfg variant."
+    },
+    {
+      "key": "guts :: fn refill_wide_impl",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions: seed and nonce unchanged, counter + 4, output = `reference::wide`. They follow from the original (`keystream4`, `advanced4`) by `equiv::lemma_wide`."
+    },
+    {
+      "key": "guts :: fn refill_wide",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions: seed and nonce unchanged, counter + 4, output = `reference::wide`. They follow from the original (`keystream4`, `advanced4`) by `equiv::lemma_wide`."
+    },
+    {
+      "key": "guts :: fn refill_narrow_rounds",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions: the result is the reference `spec_rounds` of the reference `initial` state, and the state is unchanged (`same`, the original `*final(state) == *old(state)`). Follows from the original (`equiv::lemma_narrow_input`, `lemma_double_rounds`)."
+    },
+    {
+      "key": "guts :: fn set_stream_param",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (seed unchanged; counter or nonce set by `param`); they follow from the original word-level ones (`equiv::lemma_set_param`)."
+    },
+    {
+      "key": "guts :: fn get_stream_param",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postcondition (the counter or the nonce, by `param`); it follows from the original `join` of the two words."
+    },
+    {
+      "key": "guts :: fn get_seed",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r@ == state.spec_seed()`, the original key bytes (`equiv::lemma_spec_seed`)."
+    },
+    {
+      "key": "guts :: fn read_u32le",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's `r == reference::le32(xs@, 0)`, the original `le_word` (`equiv::lemma_le32_le_word`)."
+    },
+    {
+      "key": "guts :: fn init_chacha",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (seed = key, counter and nonce from the nonce bytes); they follow from the original word-level ones (`equiv::lemma_new`)."
+    },
+    {
+      "key": "guts :: fn init_chacha_x",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "Adds the developer's postconditions (seed = reference `xchacha_seed`, counter 0, nonce from bytes 16..24); they follow from the original `xchacha_state_ok` (`equiv::lemma_xchacha`). The function is unused (issue 2)."
+    },
+    {
+      "key": "crate :: mod checks",
+      "value": [],
+      "clauses": {},
+      "agent_note": "Declares `checks` (ghost only: `#[cfg(verus_keep_ghost)]`)."
+    },
+    {
+      "key": "crate :: mod equiv",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Declares `equiv` (ghost only: `#[cfg(verus_keep_ghost)]`)."
+    },
+    {
+      "key": "crate :: mod reference",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Declares `reference` (ghost only: `#[cfg(verus_keep_ghost)]`)."
+    },
+    {
+      "key": "reference :: imports",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Import of `reference.rs`."
+    },
+    {
+      "key": "reference :: module",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "New module `reference.rs`: the developer's free spec functions, verbatim, so that the developer's clauses can be stated and checked in this crate."
+    },
+    {
+      "key": "reference :: fn word_modulus",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `word_modulus` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn add32",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `add32` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn spec_rotl",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `spec_rotl` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn spec_rotr",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `spec_rotr` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical). Nothing in the specification uses it (only the developer's `rotr` and `xor_rotr` helpers, which have no counterpart in the code)."
+    },
+    {
+      "key": "reference :: fn qr",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `qr` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn qr_at",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `qr_at` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn column",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `column` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn diagonalize_words",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `diagonalize_words` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn undiagonalize_words",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `undiagonalize_words` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn counter_modulus",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `counter_modulus` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn counter_add",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `counter_add` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn join64",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `join64` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn byte",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `byte` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn le32",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `le32` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn le64",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `le64` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn diagonal",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `diagonal` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn double_round",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `double_round` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn spec_rounds",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `spec_rounds` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn initial",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `initial` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn block",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `block` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn wide",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `wide` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn xchacha_seed",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `xchacha_seed` (verus_human_writtent_spec/src/guts.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn period",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `period` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn raw_pos",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `raw_pos` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn seek_cursor",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `seek_cursor` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn advance_cursor",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `advance_cursor` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn stream_cursor",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `stream_cursor` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn word",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `word` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn output_bytes",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `output_bytes` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "reference :: fn words_for_bytes",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's `words_for_bytes` (verus_human_writtent_spec/src/chacha.rs), copied verbatim into `reference.rs` (only the paths of the functions it calls changed; `compare_specs.py` finds it identical)."
+    },
+    {
+      "key": "simd :: impl LaneWords4 for u32x4x4_generic :: fn shuffle_lane_words2301",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "`#[verifier::spinoff_prover]` (its own solver instance): with the new `==` specification of `vec128_storage`, this proof exceeded the resource limit in the shared solver. No contract change."
+    },
+    {
+      "key": "trusted::external_specs :: trait ExTryRng",
+      "value": [
+        "trust",
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Documentation of the trusted assumption, rewritten for the reduced assumption (only `try_fill_bytes`, and only `index_ok`; S4). The clause changes are the items of its methods."
+    },
+    {
+      "key": "trusted::external_specs :: trait ExTryRng :: fn try_next_u32",
+      "value": [
+        "trust",
+        "precondition"
+      ],
+      "clauses": {},
+      "agent_note": "The trusted precondition and postcondition (`try_rng_inv`) are removed: the implementations are verified for every state (S4), so neither rand_core's nor users' callers have to maintain an invariant. Fewer trusted assumptions."
+    },
+    {
+      "key": "trusted::external_specs :: trait ExTryRng :: fn try_next_u64",
+      "value": [
+        "trust",
+        "precondition"
+      ],
+      "clauses": {},
+      "agent_note": "The trusted precondition and postcondition (`try_rng_inv`) are removed: the implementations are verified for every state (S4), so neither rand_core's nor users' callers have to maintain an invariant. Fewer trusted assumptions."
+    }
+  ]
+}

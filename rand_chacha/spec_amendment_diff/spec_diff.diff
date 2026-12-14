@@ -1,0 +1,720 @@
+Specification diff (spec_diff.py): requires/ensures clauses and the spec functions they use. Line numbers are those of the source files;
+each hunk header ends with the signature of its function.
+
+--- verus/src/block.rs
++++ verus_fixed/src/block.rs
+@@ -263,5 +265,5 @@ pub fn next_word(&mut self) -> (r: u32)
+         requires
+-            old(self).wf(),
++            2 <= N <= u32::MAX,
+         ensures
+             final(self).wf(),
+             (final(self).view(), r) == Self::step_view(old(self).view()),
+@@ -285,5 +288,5 @@ pub fn next_u64_from_u32(&mut self) -> (r: u64)
+         requires
+-            old(self).wf(),
++            2 <= N <= u32::MAX,
+         ensures
+             final(self).wf(),
+             ({
+--- verus/src/chacha.rs
++++ verus_fixed/src/chacha.rs
+@@ -0,0 +401,3 @@ pub open spec fn mod_period(p: int) -> int {
++pub open spec fn mod_period(p: int) -> int {
++    p % crate::reference::period()
++}
+@@ -0,0 +406,3 @@ pub open spec fn chacha_cursor(buf: Seq<u32>, st: ChaCha) -> (u64, usize) {
++pub open spec fn chacha_cursor(buf: Seq<u32>, st: ChaCha) -> (u64, usize) {
++    (st.spec_counter(), buf[0] as usize)
++}
+@@ -0,0 +584,3 @@ pub closed spec fn spec_seed(&self) -> Seq<u8> {
++            pub closed spec fn spec_seed(&self) -> Seq<u8> {
++                self.state.spec_seed()
++            }
+@@ -0,0 +589,3 @@ pub closed spec fn spec_counter(&self) -> u64 {
++            pub closed spec fn spec_counter(&self) -> u64 {
++                self.state.spec_counter()
++            }
+@@ -0,0 +594,3 @@ pub closed spec fn spec_stream(&self) -> u64 {
++            pub closed spec fn spec_stream(&self) -> u64 {
++                self.state.spec_nonce()
++            }
+@@ -0,0 +599,5 @@ pub open spec fn initialized(&self, seed: Seq<u8>) -> bool {
++            pub open spec fn initialized(&self, seed: Seq<u8>) -> bool {
++                &&& self.spec_seed() == seed
++                &&& self.spec_counter() == 0
++                &&& self.spec_stream() == 0
++            }
+@@ -0,0 +625,9 @@ fn generate(&mut self, output: &mut Self::Output)
++                ensures
++                    final(self).spec_seed() == old(self).spec_seed(),
++                    final(self).spec_stream() == old(self).spec_stream(),
++                    final(self).spec_counter() == crate::reference::counter_add(old(self).spec_counter(), 4),
++                    final(output)@ == crate::reference::wide(
++                        old(self).spec_seed(), old(self).spec_stream(),
++                        old(self).spec_counter(), $rounds as nat
++                    ),
+@@ -434,3 +650,5 @@ fn from_seed(seed: Self::Seed) -> (r: Self)
+                     r.chacha().b_words() == crate::simd::le_words(seed@.subrange(0, 16)),
+                     r.chacha().c_words() == crate::simd::le_words(seed@.subrange(16, 32)),
+                     r.chacha().d_words() == seq![0u32, 0u32, 0u32, 0u32],
++                    r.initialized(seed@),
+@@ -0,0 +839,3 @@ pub closed spec fn spec_seed(&self) -> Seq<u8> {
++            pub closed spec fn spec_seed(&self) -> Seq<u8> {
++                self.chacha().spec_seed()
++            }
+@@ -0,0 +844,3 @@ pub closed spec fn spec_stream(&self) -> u64 {
++            pub closed spec fn spec_stream(&self) -> u64 {
++                self.chacha().spec_nonce()
++            }
+@@ -0,0 +849,3 @@ pub closed spec fn cursor(&self) -> (u64, usize) {
++            pub closed spec fn cursor(&self) -> (u64, usize) {
++                chacha_cursor(self.buffer(), self.chacha())
++            }
+@@ -0,0 +854,3 @@ pub closed spec fn index_ok(&self) -> bool {
++            pub closed spec fn index_ok(&self) -> bool {
++                BlockRng::<$ChaChaXCore>::wf_view(self.rng.view())
++            }
+@@ -0,0 +859,6 @@ pub open spec fn initialized(&self, seed: Seq<u8>) -> bool {
++            pub open spec fn initialized(&self, seed: Seq<u8>) -> bool {
++                &&& self.wf()
++                &&& self.spec_seed() == seed
++                &&& self.spec_stream() == 0
++                &&& self.cursor() == (0u64, 64usize)
++            }
+@@ -0,0 +867,3 @@ pub open spec fn spec_word_pos(&self) -> int {
++            pub open spec fn spec_word_pos(&self) -> int {
++                crate::reference::raw_pos(self.cursor().0, self.cursor().1)
++            }
+@@ -0,0 +872,3 @@ pub open spec fn canonical_pos(&self) -> int {
++            pub open spec fn canonical_pos(&self) -> int {
++                self.spec_word_pos() % crate::reference::period()
++            }
+@@ -0,0 +877,7 @@ pub open spec fn advance(&self, after: &Self, n: int) -> bool {
++            pub open spec fn advance(&self, after: &Self, n: int) -> bool {
++                &&& after.wf()
++                &&& after.spec_seed() == self.spec_seed()
++                &&& after.spec_stream() == self.spec_stream()
++                &&& after.cursor() == crate::reference::advance_cursor(self.cursor().0, self.cursor().1, n)
++                &&& after.canonical_pos() == (self.canonical_pos() + n) % crate::reference::period()
++            }
+@@ -0,0 +886,5 @@ pub open spec fn same_abstract(&self, other: &Self) -> bool {
++            pub open spec fn same_abstract(&self, other: &Self) -> bool {
++                &&& self.spec_seed() == other.spec_seed()
++                &&& self.spec_stream() == other.spec_stream()
++                &&& self.spec_word_pos() == other.spec_word_pos()
++            }
+@@ -0,0 +893,8 @@ pub open spec fn next_word_spec(&self) -> u32 {
++            pub open spec fn next_word_spec(&self) -> u32 {
++                crate::reference::word(
++                    self.spec_seed(),
++                    self.spec_stream(),
++                    self.spec_word_pos(),
++                    $rounds as nat
++                )
++            }
+@@ -0,0 +903,11 @@ pub open spec fn next_u64_spec(&self) -> u64 {
++            pub open spec fn next_u64_spec(&self) -> u64 {
++                crate::reference::join64(
++                    self.next_word_spec(),
++                    crate::reference::word(
++                        self.spec_seed(),
++                        self.spec_stream(),
++                        self.spec_word_pos() + 1,
++                        $rounds as nat
++                    )
++                )
++            }
+@@ -0,0 +916,9 @@ pub open spec fn bytes_spec(&self, n: nat) -> Seq<u8> {
++            pub open spec fn bytes_spec(&self, n: nat) -> Seq<u8> {
++                crate::reference::output_bytes(
++                    self.spec_seed(),
++                    self.spec_stream(),
++                    self.spec_word_pos(),
++                    n,
++                    $rounds as nat
++                )
++            }
+@@ -648,3 +1194,5 @@ fn from_seed(seed: Self::Seed) -> (r: Self)
+                     r.seed() == seed@,
+                     r.stream() == 0,
+                     r.word_pos() == 0,
++                    r.initialized(seed@),
+@@ -673,7 +1227,15 @@ fn try_next_u32(&mut self) -> (r: Result<u32, Infallible>)
+                 ensures
+-                    r == Ok::<u32, Infallible>(old(self).output_word(0)),
+-                    final(self).wf(),
+-                    final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + 1)
+-                        % word_pos_modulus(),
+-                    final(self).seed() == old(self).seed(),
+-                    final(self).stream() == old(self).stream(),
++                    r.is_ok(),
++                    old(self).wf() ==> old(self).advance(final(self), 1),
++                    old(self).wf() ==> r == Ok::<u32, Infallible>(old(self).next_word_spec()),
++                    final(self).index_ok(),
++                    old(self).wf() ==> {
++                        &&& r == Ok::<u32, Infallible>(old(self).output_word(0))
++                        &&& final(self).wf()
++                        &&& final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + 1)
++                            % word_pos_modulus()
++                        &&& final(self).seed() == old(self).seed()
++                        &&& final(self).stream() == old(self).stream()
++                    },
+@@ -691,9 +1254,17 @@ fn try_next_u64(&mut self) -> (r: Result<u64, Infallible>)
+                 ensures
+-                    r == Ok::<u64, Infallible>(
+-                        crate::simd::join(old(self).output_word(0), old(self).output_word(1)),
+-                    ),
+-                    final(self).wf(),
+-                    final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + 2)
+-                        % word_pos_modulus(),
+-                    final(self).seed() == old(self).seed(),
+-                    final(self).stream() == old(self).stream(),
++                    r.is_ok(),
++                    old(self).wf() ==> old(self).advance(final(self), 2),
++                    old(self).wf() ==> r == Ok::<u64, Infallible>(old(self).next_u64_spec()),
++                    final(self).index_ok(),
++                    old(self).wf() ==> {
++                        &&& r == Ok::<u64, Infallible>(
++                            crate::simd::join(old(self).output_word(0), old(self).output_word(1)),
++                        )
++                        &&& final(self).wf()
++                        &&& final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + 2)
++                            % word_pos_modulus()
++                        &&& final(self).seed() == old(self).seed()
++                        &&& final(self).stream() == old(self).stream()
++                    },
+@@ -711,10 +1288,19 @@ fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> (r: Result<(), Infallible>)
+                 ensures
+                     r == Ok::<(), Infallible>(()),
+-                    final(bytes)@ == crate::simd::le_bytes(
+-                        old(self).output_words(((old(bytes)@.len() + 3) / 4) as nat),
+-                    ).take(old(bytes)@.len() as int),
+-                    final(self).wf(),
+-                    final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + (
+-                    old(bytes)@.len() + 3) / 4) % word_pos_modulus(),
+-                    final(self).seed() == old(self).seed(),
+-                    final(self).stream() == old(self).stream(),
++                    old(self).wf() ==> old(self).advance(
++                        final(self), crate::reference::words_for_bytes(old(bytes)@.len() as int)
++                    ),
++                    old(self).wf() ==> final(bytes)@ == old(self).bytes_spec(old(bytes)@.len()),
++                    final(self).index_ok(),
++                    old(self).wf() ==> {
++                        &&& final(bytes)@ == crate::simd::le_bytes(
++                            old(self).output_words(((old(bytes)@.len() + 3) / 4) as nat),
++                        ).take(old(bytes)@.len() as int)
++                        &&& final(self).wf()
++                        &&& final(self).word_pos() % word_pos_modulus() == (old(self).word_pos() + (
++                        old(bytes)@.len() + 3) / 4) % word_pos_modulus()
++                        &&& final(self).seed() == old(self).seed()
++                        &&& final(self).stream() == old(self).stream()
++                    },
+@@ -741,2 +1331,4 @@ pub fn get_word_pos(&self) -> (r: u128)
+                 ensures
+                     r == self.word_pos(),
++                    self.index_ok() ==> r as int == self.spec_word_pos(),
+@@ -761,3 +1358,8 @@ pub fn set_word_pos(&mut self, word_offset: u128)
+                     final(self).word_pos() == reduce_word_pos(word_offset),
+                     final(self).seed() == old(self).seed(),
+                     final(self).stream() == old(self).stream(),
++                    final(self).spec_seed() == old(self).spec_seed(),
++                    final(self).spec_stream() == old(self).spec_stream(),
++                    final(self).cursor() == crate::reference::seek_cursor(word_offset as int),
++                    final(self).spec_word_pos() == (word_offset as int) % crate::reference::period(),
+@@ -807,3 +1418,9 @@ pub fn set_stream(&mut self, stream: u64)
+                     final(self).word_pos() % word_pos_modulus() == old(self).word_pos()
+                         % word_pos_modulus(),
+                     final(self).seed() == old(self).seed(),
++                    final(self).spec_seed() == old(self).spec_seed(),
++                    final(self).spec_stream() == stream,
++                    final(self).cursor() == crate::reference::stream_cursor(old(self).cursor().0, old(self).cursor().1),
++                    final(self).canonical_pos() == old(self).canonical_pos(),
++                    final(self).spec_word_pos() == old(self).canonical_pos(),
+@@ -827,2 +1453,4 @@ pub fn get_stream(&self) -> (r: u64)
+                 ensures
+                     r == self.stream(),
++                    r == self.spec_stream(),
+@@ -836,2 +1464,4 @@ pub fn get_seed(&self) -> (r: [u8; 32])
+                 ensures
+                     r@ == self.seed(),
++                    r@ == self.spec_seed(),
+@@ -847,3 +1477,7 @@ fn from(core: $ChaChaXCore) -> (r: Self)
+                 ensures
+                     r.wf(),
+                     r.chacha() == core.chacha(),
++                    r.spec_seed() == core.spec_seed(),
++                    r.spec_stream() == core.spec_stream(),
++                    r.cursor() == (core.spec_counter(), 64usize),
+@@ -0,0 +1499,6 @@ fn eq(&self, rhs: &$ChaChaXRng) -> (r: bool)
++                ensures
++                    r == (self.seed() == rhs.seed() && self.stream() == rhs.stream()
++                        && self.word_pos() == rhs.word_pos()),
++                    self.index_ok() && rhs.index_ok() ==> r == self.same_abstract(rhs),
+@@ -0,0 +1554,3 @@ pub closed spec fn spec_seed(&self) -> vstd::prelude::Seq<u8> {
++                pub closed spec fn spec_seed(&self) -> vstd::prelude::Seq<u8> {
++                    vstd::prelude::View::view(&self.seed)
++                }
+@@ -0,0 +1558,3 @@ pub closed spec fn spec_stream(&self) -> u64 {
++                pub closed spec fn spec_stream(&self) -> u64 {
++                    self.stream
++                }
+@@ -0,0 +1562,3 @@ pub closed spec fn pos(&self) -> vstd::prelude::int {
++                pub closed spec fn pos(&self) -> vstd::prelude::int {
++                    self.word_pos as vstd::prelude::int
++                }
+@@ -907,3 +1572,7 @@ fn from(r: &super::$ChaChaXRng) -> (a: Self)
+                         a.seed_spec() == r.seed(),
+                         a.stream_spec() == r.stream(),
+                         a.word_pos_spec() == r.word_pos(),
++                        a.spec_seed() == r.spec_seed(),
++                        a.spec_stream() == r.spec_stream(),
++                        r.index_ok() ==> a.pos() == r.spec_word_pos(),
+@@ -924,3 +1593,7 @@ fn from(a: &$ChaChaXRng) -> (r: Self)
+                         r.seed() == a.seed_spec(),
+                         r.stream() == a.stream_spec(),
+                         r.word_pos() == super::reduce_word_pos(a.word_pos_spec()),
++                        r.spec_seed() == a.spec_seed(),
++                        r.spec_stream() == a.spec_stream(),
++                        r.spec_word_pos() == super::mod_period(a.pos()),
+@@ -956,3 +1631,3 @@ open spec fn try_rng_inv(&self) -> bool {
+                     open spec fn try_rng_inv(&self) -> bool {
+-                        self.wf()
++                        self.index_ok()
+                     }
+--- verus/src/guts.rs
++++ verus_fixed/src/guts.rs
+@@ -0,0 +157,3 @@ pub open(crate) spec fn spec_seed(&self) -> Seq<u8> {
++        let words = self.b.d@ + self.c.d@;
++        Seq::new(32, |i: int| crate::reference::byte(words[i / 4], i % 4))
++    }
+@@ -0,0 +163,2 @@ pub open(crate) spec fn spec_counter(&self) -> u64 {
++        crate::reference::join64(self.d.d@[0], self.d.d@[1])
++    }
+@@ -0,0 +168,2 @@ pub open(crate) spec fn spec_nonce(&self) -> u64 {
++        crate::reference::join64(self.d.d@[2], self.d.d@[3])
++    }
+@@ -0,0 +173,4 @@ pub open(crate) spec fn same(&self, other: &Self) -> bool {
++        &&& self.b.d@ == other.b.d@
++        &&& self.c.d@ == other.c.d@
++        &&& self.d.d@ == other.d.d@
++    }
+@@ -0,0 +255,3 @@ pub(crate) open spec fn words(&self) -> Seq<u32> {
++    pub(crate) open spec fn words(&self) -> Seq<u32> {
++        self.a.d@ + self.b.d@ + self.c.d@ + self.d.d@
++    }
+@@ -267,3 +341,7 @@ pub(crate) fn round<V: ArithOps + BitOps32>(mut x: State<V>) -> (r: State<V>)
+         rows_wf(x),
+     ensures
+         round_post(x, r),
++        forall|l: int|
++            0 <= l && 4 * l + 4 <= x.a.words().len() ==> #[trigger] block_of(r, l)
++                == crate::reference::column(block_of(x, l)),
+@@ -307,2 +393,6 @@ pub(crate) fn diagonalize<V: LaneWords4>(mut x: State<V>) -> (r: State<V>)
+     ensures
+         shuffle_post(x, r, 1, 2, 3),
++        rows_wf(x) ==> forall|l: int|
++            0 <= l && 4 * l + 4 <= x.a.words().len() ==> #[trigger] block_of(r, l)
++                == crate::reference::diagonalize_words(block_of(x, l)),
+@@ -318,2 +414,6 @@ pub(crate) fn undiagonalize<V: LaneWords4>(mut x: State<V>) -> (r: State<V>)
+     ensures
+         shuffle_post(x, r, 3, 2, 1),
++        rows_wf(x) ==> forall|l: int|
++            0 <= l && 4 * l + 4 <= x.a.words().len() ==> #[trigger] block_of(r, l)
++                == crate::reference::undiagonalize_words(block_of(x, l)),
+@@ -599,3 +740,11 @@ pub fn new(key: &[u8; 32], nonce: &[u8]) -> (r: Self)
+                 le_word(nonce@.subrange(nonce@.len() - 8, nonce@.len() - 4), 0),
+                 le_word(nonce@.subrange(nonce@.len() - 4, nonce@.len() as int), 0),
+             ],
++            r.spec_seed() == key@,
++            r.spec_counter() == if nonce@.len() == 12 {
++                (crate::reference::le32(nonce@, 0) as u64) << 32u32
++            } else {
++                0u64
++            },
++            r.spec_nonce() == crate::reference::le64(nonce@, nonce@.len() as int - 8),
+@@ -609,3 +758,13 @@ pub fn refill4(&mut self, drounds: u32, out: &mut [u32; BUFSZ])
+         ensures
+             final(out)@ == old(self).keystream4(drounds as nat),
+             *final(self) == old(self).advanced4(),
++            final(self).spec_seed() == old(self).spec_seed(),
++            final(self).spec_nonce() == old(self).spec_nonce(),
++            final(self).spec_counter() == crate::reference::counter_add(old(self).spec_counter(), 4),
++            final(out)@ == crate::reference::wide(
++                old(self).spec_seed(),
++                old(self).spec_nonce(),
++                old(self).spec_counter(),
++                drounds as nat,
++            ),
+@@ -619,3 +778,7 @@ pub fn set_block_pos(&mut self, value: u64)
+             final(self).d_words() == seq![lo(value), hi(value), old(self).d_words()[2], old(self).d_words()[3]],
+             final(self).b_words() == old(self).b_words(),
+             final(self).c_words() == old(self).c_words(),
++            final(self).spec_counter() == value,
++            final(self).spec_seed() == old(self).spec_seed(),
++            final(self).spec_nonce() == old(self).spec_nonce(),
+@@ -628,2 +791,4 @@ pub fn get_block_pos(&self) -> (r: u64)
+         ensures
+             r == self.block_pos(),
++            r == self.spec_counter(),
+@@ -637,3 +802,7 @@ pub fn set_nonce(&mut self, value: u64)
+             final(self).d_words() == seq![old(self).d_words()[0], old(self).d_words()[1], lo(value), hi(value)],
+             final(self).b_words() == old(self).b_words(),
+             final(self).c_words() == old(self).c_words(),
++            final(self).spec_nonce() == value,
++            final(self).spec_seed() == old(self).spec_seed(),
++            final(self).spec_counter() == old(self).spec_counter(),
+@@ -646,2 +815,4 @@ pub fn get_nonce(&self) -> (r: u64)
+         ensures
+             r == self.nonce(),
++            r == self.spec_nonce(),
+@@ -654,2 +825,4 @@ pub fn get_seed(&self) -> (r: [u8; 32])
+         ensures
+             r@ == le_bytes(self.b_words()) + le_bytes(self.c_words()),
++            r@ == self.spec_seed(),
+@@ -665,2 +838,9 @@ fn add_pos<Mach: Machine>(_m: Mach, d0: Mach::u32x4, i: u64) -> (r: Mach::u32x4)
+     ensures
+         r.words() == advance_pos(d0.words(), i),
++        crate::reference::join64(r.words()[0], r.words()[1]) == crate::reference::counter_add(
++            crate::reference::join64(d0.words()[0], d0.words()[1]),
++            i as int,
++        ),
++        r.words()[2] == d0.words()[2],
++        r.words()[3] == d0.words()[3],
+@@ -686,3 +867,14 @@ fn d0123<Mach: Machine>(m: Mach, d: vec128_storage) -> (r: Mach::u32x4x4)
+         lane(r.words(), 1) == advance_pos(d.words(), 1),
+         lane(r.words(), 2) == advance_pos(d.words(), 2),
+         lane(r.words(), 3) == advance_pos(d.words(), 3),
++        forall|i: int|
++            0 <= i < 4 ==> {
++                &&& crate::reference::join64(#[trigger] lane(r.words(), i)[0], lane(r.words(), i)[1])
++                    == crate::reference::counter_add(
++                    crate::reference::join64(d.words()[0], d.words()[1]),
++                    i,
++                )
++                &&& lane(r.words(), i)[2] == d.words()[2]
++                &&& lane(r.words(), i)[3] == d.words()[3]
++            },
+@@ -755,2 +948,9 @@ fn add_pos<Mach: Machine>(m: Mach, d: Mach::u32x4, i: u64) -> (r: Mach::u32x4)
+     ensures
+         r.words() == advance_pos(d.words(), i),
++        crate::reference::join64(r.words()[0], r.words()[1]) == crate::reference::counter_add(
++            crate::reference::join64(d.words()[0], d.words()[1]),
++            i as int,
++        ),
++        r.words()[2] == d.words()[2],
++        r.words()[3] == d.words()[3],
+@@ -778,3 +979,14 @@ fn d0123<Mach: Machine>(m: Mach, d: vec128_storage) -> (r: Mach::u32x4x4)
+         lane(r.words(), 1) == advance_pos(d.words(), 1),
+         lane(r.words(), 2) == advance_pos(d.words(), 2),
+         lane(r.words(), 3) == advance_pos(d.words(), 3),
++        forall|i: int|
++            0 <= i < 4 ==> {
++                &&& crate::reference::join64(#[trigger] lane(r.words(), i)[0], lane(r.words(), i)[1])
++                    == crate::reference::counter_add(
++                    crate::reference::join64(d.words()[0], d.words()[1]),
++                    i,
++                )
++                &&& lane(r.words(), i)[2] == d.words()[2]
++                &&& lane(r.words(), i)[3] == d.words()[3]
++            },
+@@ -876,3 +1089,13 @@ fn refill_wide_impl<Mach: Machine>(
+     ensures
+         final(out)@ == old(state).keystream4(drounds as nat),
+         *final(state) == old(state).advanced4(),
++        final(state).spec_seed() == old(state).spec_seed(),
++        final(state).spec_nonce() == old(state).spec_nonce(),
++        final(state).spec_counter() == crate::reference::counter_add(old(state).spec_counter(), 4),
++        final(out)@ == crate::reference::wide(
++            old(state).spec_seed(),
++            old(state).spec_nonce(),
++            old(state).spec_counter(),
++            drounds as nat,
++        ),
+@@ -1018,3 +1247,13 @@ fn refill_wide(state: &mut ChaCha, drounds: u32, out: &mut [u32; BUFSZ]) -> ()
+     ensures
+         final(out)@ == old(state).keystream4(drounds as nat),
+         *final(state) == old(state).advanced4(),
++        final(state).spec_seed() == old(state).spec_seed(),
++        final(state).spec_nonce() == old(state).spec_nonce(),
++        final(state).spec_counter() == crate::reference::counter_add(old(state).spec_counter(), 4),
++        final(out)@ == crate::reference::wide(
++            old(state).spec_seed(),
++            old(state).spec_nonce(),
++            old(state).spec_counter(),
++            drounds as nat,
++        ),
+@@ -1045,3 +1294,13 @@ fn refill_narrow_rounds(state: &mut ChaCha, drounds: u32) -> (r: State<vec128_storage>)
+         rows_wf(r),
+         r.a.words().len() == 4,
+         block_of(r, 0) == double_rounds(narrow_input(*old(state)), drounds as nat),
++        r.words() == crate::reference::spec_rounds(
++            crate::reference::initial(
++                old(state).spec_seed(),
++                old(state).spec_counter(),
++                old(state).spec_nonce(),
++            ),
++            drounds as nat,
++        ),
++        final(state).same(old(state)),
+@@ -1106,3 +1379,15 @@ fn set_stream_param(state: &mut ChaCha, param: u32, value: u64) -> ()
+         ),
+         final(state).b == old(state).b,
+         final(state).c == old(state).c,
++        final(state).spec_seed() == old(state).spec_seed(),
++        final(state).spec_counter() == if param == 0 {
++            value
++        } else {
++            old(state).spec_counter()
++        },
++        final(state).spec_nonce() == if param == 1 {
++            value
++        } else {
++            old(state).spec_nonce()
++        },
+@@ -1146,3 +1444,9 @@ fn get_stream_param(state: &ChaCha, param: u32) -> (r: u64)
+         param < 2,
+     ensures
+         r == join(state.d.d[2 * param as int], state.d.d[2 * param + 1]),
++        r == if param == 0 {
++            state.spec_counter()
++        } else {
++            state.spec_nonce()
++        },
+@@ -1178,2 +1489,4 @@ fn get_seed(state: &ChaCha) -> (r: [u8; 32])
+     ensures
+         r@ == le_bytes(state.b.d@) + le_bytes(state.c.d@),
++        r@ == state.spec_seed(),
+@@ -1205,3 +1521,5 @@ fn read_u32le(xs: &[u8]) -> (r: u32)
+         xs@.len() == 4,
+     ensures
+         r == le_word(xs@, 0),
++        r == crate::reference::le32(xs@, 0),
+@@ -1223,3 +1541,11 @@ fn init_chacha(key: &[u8; 32], nonce: &[u8]) -> (r: ChaCha)
+             le_word(nonce@.subrange(nonce@.len() - 8, nonce@.len() - 4), 0),
+             le_word(nonce@.subrange(nonce@.len() - 4, nonce@.len() as int), 0),
+         ],
++        r.spec_seed() == key@,
++        r.spec_counter() == if nonce@.len() == 12 {
++            (crate::reference::le32(nonce@, 0) as u64) << 32u32
++        } else {
++            0u64
++        },
++        r.spec_nonce() == crate::reference::le64(nonce@, nonce@.len() as int - 8),
+@@ -1288,2 +1623,6 @@ fn init_chacha_x(key: &[u8; 32], nonce: &[u8; 24], rounds: u32) -> (r: ChaCha)
+     ensures
+         xchacha_state_ok(key@, nonce@, rounds as nat, r),
++        r.spec_seed() == crate::reference::xchacha_seed(key@, nonce@, rounds as nat),
++        r.spec_counter() == 0,
++        r.spec_nonce() == crate::reference::le64(nonce@, 16),
+--- verus/src/reference.rs
++++ verus_fixed/src/reference.rs
+@@ -0,0 +20,1 @@ pub open spec fn word_modulus() -> int { 4294967296int }
++pub open spec fn word_modulus() -> int { 4294967296int }
+@@ -0,0 +23,3 @@ pub open spec fn add32(a: u32, b: u32) -> u32 {
++pub open spec fn add32(a: u32, b: u32) -> u32 {
++    ((a as int + b as int) % word_modulus()) as u32
++}
+@@ -0,0 +28,3 @@ pub open spec fn spec_rotl(x: u32, n: u32) -> u32 {
++pub open spec fn spec_rotl(x: u32, n: u32) -> u32 {
++    if n == 0 { x } else { (x << n) | (x >> ((32int - n as int) as u32)) }
++}
+@@ -0,0 +38,11 @@ pub open spec fn qr(a: u32, b: u32, c: u32, d: u32) -> (u32, u32, u32, u32) {
++pub open spec fn qr(a: u32, b: u32, c: u32, d: u32) -> (u32, u32, u32, u32) {
++    let a1 = add32(a, b);
++    let d1 = spec_rotl(d ^ a1, 16);
++    let c1 = add32(c, d1);
++    let b1 = spec_rotl(b ^ c1, 12);
++    let a2 = add32(a1, b1);
++    let d2 = spec_rotl(d1 ^ a2, 8);
++    let c2 = add32(c1, d2);
++    let b2 = spec_rotl(b1 ^ c2, 7);
++    (a2,b2,c2,d2)
++}
+@@ -0,0 +51,4 @@ pub open spec fn qr_at(x: Seq<u32>, a: int, b: int, c: int, d: int) -> Seq<u32> {
++pub open spec fn qr_at(x: Seq<u32>, a: int, b: int, c: int, d: int) -> Seq<u32> {
++    let q = qr(x[a],x[b],x[c],x[d]);
++    x.update(a, q.0).update(b, q.1).update(c, q.2).update(d, q.3)
++}
+@@ -0,0 +57,6 @@ pub open spec fn column(x: Seq<u32>) -> Seq<u32> {
++pub open spec fn column(x: Seq<u32>) -> Seq<u32> {
++    let x1 = qr_at(x, 0, 4, 8, 12);
++    let x2 = qr_at(x1, 1, 5, 9, 13);
++    let x3 = qr_at(x2, 2, 6, 10, 14);
++    qr_at(x3, 3, 7, 11, 15)
++}
+@@ -0,0 +65,8 @@ pub open spec fn diagonalize_words(x: Seq<u32>) -> Seq<u32> {
++pub open spec fn diagonalize_words(x: Seq<u32>) -> Seq<u32> {
++    seq![
++        x[0],  x[1],  x[2],  x[3],
++        x[5],  x[6],  x[7],  x[4],
++        x[10], x[11], x[8],  x[9],
++        x[15], x[12], x[13], x[14]
++    ]
++}
+@@ -0,0 +75,8 @@ pub open spec fn undiagonalize_words(x: Seq<u32>) -> Seq<u32> {
++pub open spec fn undiagonalize_words(x: Seq<u32>) -> Seq<u32> {
++    seq![
++        x[0],  x[1],  x[2],  x[3],
++        x[7],  x[4],  x[5],  x[6],
++        x[10], x[11], x[8],  x[9],
++        x[13], x[14], x[15], x[12]
++    ]
++}
+@@ -0,0 +85,3 @@ pub open spec fn counter_modulus() -> int {
++pub open spec fn counter_modulus() -> int {
++    18446744073709551616int
++}
+@@ -0,0 +90,3 @@ pub open spec fn counter_add(c: u64, n: int) -> u64 {
++pub open spec fn counter_add(c: u64, n: int) -> u64 {
++    ((c as int + n) % counter_modulus()) as u64
++}
+@@ -0,0 +95,3 @@ pub open spec fn join64(lo: u32, hi: u32) -> u64 {
++pub open spec fn join64(lo: u32, hi: u32) -> u64 {
++    (lo as u64) | ((hi as u64) << 32u32)
++}
+@@ -0,0 +100,3 @@ pub open spec fn byte(w: u32, j: int) -> u8 {
++pub open spec fn byte(w: u32, j: int) -> u8 {
++    ((w >> ((8 * j) as u32)) & 255u32) as u8
++}
+@@ -0,0 +105,6 @@ pub open spec fn le32(s: Seq<u8>, i: int) -> u32 {
++pub open spec fn le32(s: Seq<u8>, i: int) -> u32 {
++    (s[i] as u32)
++    | ((s[i + 1] as u32) << 8u32)
++    | ((s[i + 2] as u32) << 16u32)
++    | ((s[i + 3] as u32) << 24u32)
++}
+@@ -0,0 +113,3 @@ pub open spec fn le64(s: Seq<u8>, i: int) -> u64 {
++pub open spec fn le64(s: Seq<u8>, i: int) -> u64 {
++    join64(le32(s, i), le32(s, i + 4))
++}
+@@ -0,0 +118,6 @@ pub open spec fn diagonal(x: Seq<u32>) -> Seq<u32> {
++pub open spec fn diagonal(x: Seq<u32>) -> Seq<u32> {
++    let x1 = qr_at(x, 0, 5, 10, 15);
++    let x2 = qr_at(x1, 1, 6, 11, 12);
++    let x3 = qr_at(x2, 2, 7, 8, 13);
++    qr_at(x3, 3, 4, 9, 14)
++}
+@@ -0,0 +126,3 @@ pub open spec fn double_round(x: Seq<u32>) -> Seq<u32> {
++pub open spec fn double_round(x: Seq<u32>) -> Seq<u32> {
++    diagonal(column(x))
++}
+@@ -0,0 +131,9 @@ pub open spec fn spec_rounds(x: Seq<u32>, n: nat) -> Seq<u32>
++pub open spec fn spec_rounds(x: Seq<u32>, n: nat) -> Seq<u32>
++    decreases n,
++{
++    if n == 0 {
++        x
++    } else {
++        double_round(spec_rounds(x, (n - 1) as nat))
++    }
++}
+@@ -0,0 +142,18 @@ pub open spec fn initial(seed: Seq<u8>, c: u64, s: u64) -> Seq<u32> {
++pub open spec fn initial(seed: Seq<u8>, c: u64, s: u64) -> Seq<u32> {
++    seq![
++        0x61707865u32, 0x3320646eu32,
++        0x79622d32u32, 0x6b206574u32,
++        le32(seed, 0),  le32(seed, 4),
++        le32(seed, 8),  le32(seed, 12),
++        le32(seed, 16), le32(seed, 20),
++        le32(seed, 24), le32(seed, 28),
++        ((c as int) % word_modulus()) as u32,
++        (c >> 32u32) as u32,
++        ((s as int) % word_modulus()) as u32,
++        (s >> 32u32) as u32
++    ]
++}
+@@ -0,0 +162,6 @@ pub open spec fn block(seed: Seq<u8>, s: u64, c: u64, r: nat) -> Seq<u32> {
++pub open spec fn block(seed: Seq<u8>, s: u64, c: u64, r: nat) -> Seq<u32> {
++    let x = initial(seed, c, s);
++    let y = spec_rounds(x, r);
++    Seq::new(16, |j: int| add32(x[j], y[j]))
++}
+@@ -0,0 +170,8 @@ pub open spec fn wide(seed: Seq<u8>, s: u64, c: u64, r: nat)
++pub open spec fn wide(seed: Seq<u8>, s: u64, c: u64, r: nat)
++    -> Seq<u32>
++{
++    block(seed, s, c, r)
++    + block(seed, s, counter_add(c, 1), r)
++    + block(seed, s, counter_add(c, 2), r)
++    + block(seed, s, counter_add(c, 3), r)
++}
+@@ -0,0 +180,11 @@ pub open spec fn xchacha_seed(key: Seq<u8>, nonce: Seq<u8>, r: nat) -> Seq<u8> {
++pub open spec fn xchacha_seed(key: Seq<u8>, nonce: Seq<u8>, r: nat) -> Seq<u8> {
++    let x = spec_rounds(
++        initial(key, le64(nonce, 0), le64(nonce, 8)),
++        r
++    );
++    let words = x.subrange(0, 4)
++        + x.subrange(12, 16);
++    Seq::new(32, |i: int| byte(words[i / 4], i % 4))
++}
+@@ -0,0 +195,3 @@ pub open spec fn period() -> int {
++pub open spec fn period() -> int {
++    295147905179352825856int
++}
+@@ -0,0 +200,7 @@ pub open spec fn raw_pos(c: u64, index: usize) -> int {
++pub open spec fn raw_pos(c: u64, index: usize) -> int {
++    if index == 64 {
++        (c as int) * 16
++    } else {
++        (counter_add(c, -4) as int) * 16 + index as int
++    }
++}
+@@ -0,0 +209,10 @@ pub open spec fn seek_cursor(p: int) -> (u64, usize) {
++pub open spec fn seek_cursor(p: int) -> (u64, usize) {
++    let q = p % period();
++    let b = (q / 16) as u64;
++    let i = (q % 16) as usize;
++    if i == 0 {
++        (b, 64usize)
++    } else {
++        (counter_add(b, 4), i)
++    }
++}
+@@ -0,0 +221,9 @@ pub open spec fn advance_cursor(c: u64, i: usize, n: int) -> (u64, usize) {
++pub open spec fn advance_cursor(c: u64, i: usize, n: int) -> (u64, usize) {
++    if n <= 64 - i as int {
++        (c, (i as int + n) as usize)
++    } else {
++        let left = n - (64 - i as int);
++        (counter_add(c, 4 * ((left + 63) / 64)),
++         (((left - 1) % 64) + 1) as usize)
++    }
++}
+@@ -0,0 +232,3 @@ pub open spec fn stream_cursor(c: u64, i: usize) -> (u64, usize) {
++pub open spec fn stream_cursor(c: u64, i: usize) -> (u64, usize) {
++    if i == 64 { (c, i) } else { seek_cursor(raw_pos(c, i)) }
++}
+@@ -0,0 +237,4 @@ pub open spec fn word(seed: Seq<u8>, s: u64, p: int, r: nat) -> u32 {
++pub open spec fn word(seed: Seq<u8>, s: u64, p: int, r: nat) -> u32 {
++    let q = p % period();
++    block(seed, s, (q / 16) as u64, r)[q % 16]
++}
+@@ -0,0 +243,10 @@ pub open spec fn output_bytes(
++pub open spec fn output_bytes(
++    seed: Seq<u8>, s: u64, p: int, n: nat, r: nat
++) -> Seq<u8> {
++    Seq::new(n, |j: int| {
++        let word_pos = p + j / 4;
++        let byte_index = j % 4;
++        let w = word(seed, s, word_pos, r);
++        byte(w, byte_index)
++    })
++}
+@@ -0,0 +255,3 @@ pub open spec fn words_for_bytes(n: int) -> int {
++pub open spec fn words_for_bytes(n: int) -> int {
++    (n + 3) / 4
++}
+--- verus/src/trusted.rs
++++ verus_fixed/src/trusted.rs
+@@ -112,4 +0,0 @@ fn try_next_u32(&mut self) -> Result<u32, Self::Error>;
+-            requires
+-                old(self).try_rng_inv(),
+-            ensures
+-                final(self).try_rng_inv(),
+@@ -119,4 +0,0 @@ fn try_next_u64(&mut self) -> Result<u64, Self::Error>;
+-            requires
+-                old(self).try_rng_inv(),
+-            ensures
+-                final(self).try_rng_inv(),
